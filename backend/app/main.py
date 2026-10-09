@@ -3,9 +3,10 @@ FastAPI application entry point.
 
 Run with: `uvicorn app.main:app --reload`
 """
+from app.api.auth import router as auth_router
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -17,6 +18,9 @@ from app.core.exceptions import AppError
 from app.core.logging import configure_logging
 from app.database import check_database_connection, dispose_engine
 
+from app.api.admin import router as admin_router
+from app.api.auth import router as auth_router
+from app.api.riders import router as riders_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -24,7 +28,7 @@ settings = get_settings()
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     Startup and shutdown hooks.
 
@@ -55,6 +59,14 @@ app = FastAPI(
     redoc_url="/redoc" if not settings.is_production else None,
 )
 
+# ---------- Routers ----------
+app.include_router(auth_router, prefix=f"/{settings.API_VERSION}")
+
+api_prefix: str = f"/{settings.API_VERSION}"
+
+app.include_router(auth_router, prefix=api_prefix)
+app.include_router(riders_router, prefix=api_prefix)
+app.include_router(admin_router, prefix=api_prefix)
 
 # CORS
 app.add_middleware(

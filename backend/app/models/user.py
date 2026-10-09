@@ -13,6 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 if TYPE_CHECKING:
+    from app.models.rider_profile import RiderProfile
     from app.models.wallet import Wallet
 
 
@@ -67,6 +68,13 @@ class User(Base):
 
     wallet: Mapped["Wallet"] = relationship(
         "Wallet",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    
+    rider_profile: Mapped["RiderProfile | None"] = relationship(
+        "RiderProfile",
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan",

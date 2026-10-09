@@ -17,7 +17,9 @@ from app.config import get_settings
 from app.database import Base
 
 # Import all models so Alembic detects them for autogenerate.
-import app.models  # noqa: F401
+from app.models.user import User  # noqa: F401
+from app.models.wallet import Wallet  # noqa: F401
+from app.models.rider_profile import RiderProfile  # noqa: F401
 
 # Alembic Config object
 config = context.config
