@@ -10,6 +10,7 @@ Exposes:
 
 from collections.abc import AsyncGenerator
 from typing import Final
+from sqlalchemy import event
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
@@ -35,6 +36,20 @@ engine: Final[AsyncEngine] = create_async_engine(
     pool_pre_ping=True,
     future=True,
 )
+
+@event.listens_for(engine.sync_engine, "connect")
+def _set_mysql_session_timezone(dbapi_connection, connection_record) -> None:
+    """
+    Force every MySQL session to UTC.
+
+    Ensures CURRENT_TIMESTAMP (used by server_default on created_at and
+    updated_at) matches Python's datetime.now(timezone.utc). Without this,
+    MySQL uses the server's local timezone and timestamps disagree with
+    the application by the UTC offset.
+    """
+    cursor = dbapi_connection.cursor()
+    cursor.execute("SET time_zone = '+00:00'")
+    cursor.close()
 
 AsyncSessionLocal: Final[async_sessionmaker[AsyncSession]] = async_sessionmaker(
     bind=engine,
