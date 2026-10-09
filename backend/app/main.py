@@ -21,6 +21,7 @@ from app.database import check_database_connection, dispose_engine
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.riders import router as riders_router
+from app.api.orders import router as orders_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ api_prefix: str = f"/{settings.API_VERSION}"
 app.include_router(auth_router, prefix=api_prefix)
 app.include_router(riders_router, prefix=api_prefix)
 app.include_router(admin_router, prefix=api_prefix)
+app.include_router(orders_router, prefix=api_prefix)
 
 # CORS
 app.add_middleware(

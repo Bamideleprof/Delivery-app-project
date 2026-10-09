@@ -20,6 +20,8 @@ from app.database import Base
 from app.models.user import User  # noqa: F401
 from app.models.wallet import Wallet  # noqa: F401
 from app.models.rider_profile import RiderProfile  # noqa: F401
+from app.models.order import Order  # noqa: F401
+from app.models.wallet_transaction import WalletTransaction  # noqa: F401
 
 # Alembic Config object
 config = context.config

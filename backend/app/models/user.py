@@ -13,6 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 if TYPE_CHECKING:
+    from app.models.order import Order
     from app.models.rider_profile import RiderProfile
     from app.models.wallet import Wallet
 
@@ -78,6 +79,18 @@ class User(Base):
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan",
+    )
+    
+    orders_as_buyer: Mapped[list["Order"]] = relationship(
+        "Order",
+        foreign_keys="Order.buyer_id",
+        back_populates="buyer",
+    )
+
+    orders_as_rider: Mapped[list["Order"]] = relationship(
+        "Order",
+        foreign_keys="Order.rider_id",
+        back_populates="rider",
     )
 
     def __repr__(self) -> str:
