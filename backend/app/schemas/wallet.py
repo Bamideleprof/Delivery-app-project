@@ -89,3 +89,32 @@ class WithdrawalRead(BaseModel):
     failure_reason: str | None
     created_at: datetime
     completed_at: datetime | None
+    
+
+class ReservedAccountRead(BaseModel):
+    """A user's permanent virtual account for wallet funding."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    user_id: str
+    bank_name: str
+    bank_code: str
+    account_number: str
+    account_name: str
+    created_at: datetime
+
+
+class TopupRead(BaseModel):
+    """A single funding event."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    amount: Decimal
+    provider: str
+    provider_reference: str
+    sender_name: str | None
+    sender_bank: str | None
+    virtual_account_number: str
+    created_at: datetime

@@ -23,6 +23,9 @@ from app.models.rider_profile import RiderProfile  # noqa: F401
 from app.models.order import Order  # noqa: F401
 from app.models.wallet_transaction import WalletTransaction  # noqa: F401
 from app.models.withdrawal import Withdrawal  # noqa: F401
+from app.models.reserved_account import ReservedAccount  # noqa: F401
+from app.models.wallet_topup import WalletTopup  # noqa: F401
+
 
 # Alembic Config object
 config = context.config

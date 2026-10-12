@@ -23,14 +23,17 @@ from app.models.user import User
 from app.models.wallet import Wallet
 from app.models.wallet_transaction import WalletTransaction
 from app.models.withdrawal import Withdrawal
+from app.models.wallet_topup import WalletTopup
 from app.schemas.wallet import (
     TransactionRead,
     WalletRead,
     WalletTransactionListResponse,
     WithdrawalRead,
     WithdrawRequest,
+    ReservedAccountRead,
+    TopupRead,
 )
-from app.services import wallet_service, withdrawal_service
+from app.services import wallet_service, withdrawal_service, topup_service
 
 router: APIRouter = APIRouter(prefix="/wallet", tags=["wallet"])
 
@@ -144,3 +147,45 @@ async def get_withdrawal_endpoint(
         db, rider, withdrawal_id
     )
     return WithdrawalRead.model_validate(withdrawal)
+
+
+@router.post(
+    "/topup/initiate",
+    response_model=ReservedAccountRead,
+    summary="Get or create your permanent virtual account for wallet funding.",
+    description=(
+        "Returns the bank account number the user should transfer money "
+        "to. Any amount sent to this account is automatically credited "
+        "to their wallet. The same account is reused for all future "
+        "top-ups."
+    ),
+)
+async def initiate_topup_endpoint(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ReservedAccountRead:
+    account = await topup_service.ensure_reserved_account(db, user)
+    return ReservedAccountRead.model_validate(account)
+
+
+@router.get(
+    "/topups",
+    response_model=list[TopupRead],
+    summary="List the current user's wallet funding events.",
+)
+async def list_topups_endpoint(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[TopupRead]:
+    stmt = (
+        select(WalletTopup)
+        .where(WalletTopup.user_id == user.id)
+        .order_by(WalletTopup.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    rows = list(result.scalars().all())
+    return [TopupRead.model_validate(r) for r in rows]

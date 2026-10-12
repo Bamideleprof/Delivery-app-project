@@ -11,6 +11,7 @@ from app.models.order import (
     Order,
     OrderStatus,
 )
+from app.models.reserved_account import ReservedAccount
 from app.models.rider_profile import (
     ApprovalStatus,
     IDType,
@@ -18,6 +19,7 @@ from app.models.rider_profile import (
 )
 from app.models.user import User, UserRole
 from app.models.wallet import Wallet
+from app.models.wallet_topup import WalletTopup
 from app.models.wallet_transaction import (
     BalanceType,
     WalletTransaction,
@@ -29,6 +31,8 @@ __all__ = [
     "User",
     "Wallet",
     "WalletTransaction",
+    "WalletTopup",
+    "ReservedAccount",
     "RiderProfile",
     "Order",
     "Withdrawal",

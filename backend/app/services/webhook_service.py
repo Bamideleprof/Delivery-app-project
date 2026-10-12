@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.withdrawal import Withdrawal, WithdrawalStatus
 from app.models.wallet_transaction import WalletTransactionType
-from app.services import wallet_service
+from app.services import wallet_service, topup_service
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 EVENT_SUCCESSFUL_DISBURSEMENT: Final[str] = "SUCCESSFUL_DISBURSEMENT"
 EVENT_FAILED_DISBURSEMENT: Final[str] = "FAILED_DISBURSEMENT"
 EVENT_REVERSED_DISBURSEMENT: Final[str] = "REVERSED_DISBURSEMENT"
-
+EVENT_SUCCESSFUL_TRANSACTION: Final[str] = "SUCCESSFUL_TRANSACTION"
 
 # ---------- Helpers ----------
 
@@ -103,9 +103,78 @@ async def handle_event(
 ) -> None:
     """
     Dispatch a Monnify webhook event to the correct handler.
+    """
+    if event_type == EVENT_SUCCESSFUL_TRANSACTION:
+        await _handle_successful_transaction(db, event_data)
+        return
 
-    Unknown event types are logged and ignored — Monnify may add new
-    ones without notice.
+    if event_type in (
+        EVENT_SUCCESSFUL_DISBURSEMENT,
+        EVENT_FAILED_DISBURSEMENT,
+        EVENT_REVERSED_DISBURSEMENT,
+    ):
+        await _handle_disbursement(db, event_type, event_data)
+        return
+
+    logger.info("Webhook event %s ignored.", event_type)
+
+
+async def _handle_successful_transaction(
+    db: AsyncSession,
+    event_data: dict[str, Any],
+) -> None:
+    """
+    Handle an incoming payment to a reserved account.
+
+    Expected fields in event_data (Monnify's shape):
+        amountPaid / amount
+        transactionReference
+        paymentReference (sometimes)
+        destinationAccountNumber
+        payerName / senderName
+        payerBankName / senderBank
+        payerAccountNumber / senderAccountNumber
+    """
+    virtual_account: str = (
+        event_data.get("destinationAccountNumber")
+        or event_data.get("reservedAccountNumber")
+        or ""
+    )
+    reference: str = (
+        event_data.get("transactionReference")
+        or event_data.get("paymentReference")
+        or ""
+    )
+    amount_raw = event_data.get("amountPaid") or event_data.get("amount") or 0
+
+    if not virtual_account or not reference:
+        logger.warning(
+            "SUCCESSFUL_TRANSACTION missing account or reference: %s",
+            event_data,
+        )
+        return
+
+    await topup_service.record_successful_topup(
+        db,
+        virtual_account_number=virtual_account,
+        amount=Decimal(str(amount_raw)),
+        provider_reference=reference,
+        sender_name=event_data.get("payerName") or event_data.get("senderName"),
+        sender_bank=event_data.get("payerBankName") or event_data.get("senderBank"),
+        sender_account_number=(
+            event_data.get("payerAccountNumber")
+            or event_data.get("senderAccountNumber")
+        ),
+    )
+
+
+async def _handle_disbursement(
+    db: AsyncSession,
+    event_type: str,
+    event_data: dict[str, Any],
+) -> None:
+    """
+    Handle a disbursement (payout) event — original withdrawal logic.
     """
     reference: str = (
         event_data.get("reference")
@@ -129,7 +198,6 @@ async def handle_event(
         )
         return
 
-    # Idempotency: if already in a terminal state, do nothing.
     if withdrawal.status in (
         WithdrawalStatus.SUCCESS,
         WithdrawalStatus.FAILED,
@@ -147,15 +215,9 @@ async def handle_event(
         withdrawal.completed_at = _now()
         await db.flush()
         logger.info(
-            "Withdrawal %s marked SUCCESS (ref=%s)",
-            withdrawal.id,
-            reference,
+            "Withdrawal %s marked SUCCESS (ref=%s)", withdrawal.id, reference
         )
-
-    elif event_type in (
-        EVENT_FAILED_DISBURSEMENT,
-        EVENT_REVERSED_DISBURSEMENT,
-    ):
+    else:
         reason: str = (
             event_data.get("reason")
             or event_data.get("statusReason")
@@ -163,11 +225,8 @@ async def handle_event(
         )
         await _refund_rider_for_failed_withdrawal(db, withdrawal, reason)
         logger.info(
-            "Withdrawal %s marked FAILED and refunded (ref=%s, reason=%s)",
+            "Withdrawal %s FAILED + refunded (ref=%s, reason=%s)",
             withdrawal.id,
             reference,
             reason,
         )
-
-    else:
-        logger.info("Webhook event %s ignored.", event_type)

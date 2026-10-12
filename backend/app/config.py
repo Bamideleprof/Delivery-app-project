@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     WITHDRAWAL_DRY_RUN: bool = True  # flip to False in dev if needed
     MONNIFY_WEBHOOK_SECRET: str = ""  # falls back to MONNIFY_SECRET_KEY if blank
     MONNIFY_TIMEOUT_SECONDS: int = 30
+    TOPUP_DRY_RUN: bool = True
 
     # ---------- RAG / AI ----------
     GEMINI_API_KEY: str = ""

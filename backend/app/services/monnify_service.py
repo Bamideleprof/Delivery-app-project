@@ -32,6 +32,7 @@ _TOKEN_PATH: Final[str] = "/api/v1/auth/login"
 _BANKS_PATH: Final[str] = "/api/v1/banks"
 _VALIDATE_ACCOUNT_PATH: Final[str] = "/api/v1/disbursements/account/validate"
 _SINGLE_TRANSFER_PATH: Final[str] = "/api/v1/disbursements/single"
+_RESERVED_ACCOUNT_PATH: Final[str] = "/api/v2/bank-transfer/reserved-accounts"
 
 # Refresh the token 60s before it actually expires to avoid racing.
 _TOKEN_EXPIRY_BUFFER_SECONDS: Final[int] = 60
@@ -294,3 +295,61 @@ def verify_webhook_signature(
         hashlib.sha512,
     ).hexdigest()
     return hmac.compare_digest(computed, signature_header)
+
+
+async def create_reserved_account(
+    *,
+    account_reference: str,
+    customer_name: str,
+    customer_email: str,
+) -> dict[str, Any]:
+    """
+    Create a Monnify reserved (permanent virtual) account for a customer.
+
+    Returns the raw responseBody — typically contains `accounts` (a list
+    of {bankCode, bankName, accountNumber, accountName}).
+    """
+    _assert_configured()
+    token: str = await _get_access_token()
+
+    payload: dict[str, Any] = {
+        "accountReference": account_reference,
+        "accountName": customer_name,
+        "currencyCode": "NGN",
+        "contractCode": settings.MONNIFY_CONTRACT_CODE,
+        "customerEmail": customer_email,
+        "customerName": customer_name,
+        "getAllAvailableBanks": False,
+    }
+
+    async with httpx.AsyncClient(
+        base_url=settings.MONNIFY_BASE_URL,
+        timeout=settings.MONNIFY_TIMEOUT_SECONDS,
+    ) as client:
+        response = await client.post(
+            _RESERVED_ACCOUNT_PATH,
+            json=payload,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+        )
+
+    if response.status_code not in (200, 201):
+        raise MonnifyError(
+            "Failed to create reserved account.",
+            context={
+                "status": response.status_code,
+                "body": response.text[:500],
+                "reference": account_reference,
+            },
+        )
+
+    body: dict[str, Any] = response.json()
+    if not body.get("requestSuccessful"):
+        raise MonnifyError(
+            "Monnify rejected reserved account creation.",
+            context={"response": body, "reference": account_reference},
+        )
+
+    return body["responseBody"]
