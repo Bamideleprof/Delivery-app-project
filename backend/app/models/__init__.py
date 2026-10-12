@@ -23,7 +23,7 @@ from app.models.wallet_transaction import (
     WalletTransaction,
     WalletTransactionType,
 )
-
+from app.models.withdrawal import Withdrawal, WithdrawalStatus
 __all__ = [
     # Models
     "User",
@@ -31,6 +31,7 @@ __all__ = [
     "WalletTransaction",
     "RiderProfile",
     "Order",
+    "Withdrawal",
     # Enums
     "UserRole",
     "ApprovalStatus",
@@ -40,4 +41,5 @@ __all__ = [
     "ConfirmationMethod",
     "WalletTransactionType",
     "BalanceType",
+    "WithdrawalStatus",
 ]

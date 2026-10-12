@@ -54,12 +54,15 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = DEFAULT_CORS
 
     # ---------- Monnify ----------
+    # ---------- Withdrawal / Monnify behavior ----------
     MONNIFY_API_KEY: str = ""
     MONNIFY_SECRET_KEY: str = ""
     MONNIFY_CONTRACT_CODE: str = ""
     MONNIFY_WALLET_ACCOUNT_NUMBER: str = ""
     MONNIFY_BASE_URL: str = "https://sandbox.monnify.com"
     MONNIFY_ENV: Literal["SANDBOX", "PRODUCTION"] = "SANDBOX"
+    WITHDRAWAL_DRY_RUN: bool = True  # flip to False in dev if needed
+    MONNIFY_TIMEOUT_SECONDS: int = 30
 
     # ---------- RAG / AI ----------
     GEMINI_API_KEY: str = ""

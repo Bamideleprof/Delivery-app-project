@@ -7,7 +7,7 @@ Balances are Decimal — never floats — so money math is exact.
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class WalletRead(BaseModel):
@@ -30,3 +30,62 @@ class WalletRead(BaseModel):
     total_refunded: Decimal = Field(..., description="Lifetime total of refunds received.")
     total_withdrawn: Decimal = Field(..., description="Lifetime total of withdrawals.")
     created_at: datetime = Field(..., description="Wallet creation timestamp (UTC).")
+    
+    
+class TransactionRead(BaseModel):
+    """One row from the wallet ledger, as returned to the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    type: str
+    balance_type: str
+    amount: Decimal
+    balance_after: Decimal
+    reference: str | None
+    description: str | None
+    order_id: str | None
+    created_at: datetime
+
+
+class WalletTransactionListResponse(BaseModel):
+    """Paginated ledger for a wallet."""
+
+    items: list[TransactionRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class WithdrawRequest(BaseModel):
+    """Payload for POST /wallet/withdraw."""
+
+    amount: Decimal = Field(..., gt=Decimal("0"))
+
+    @field_validator("amount")
+    @classmethod
+    def amount_has_two_decimals(cls, value: Decimal) -> Decimal:
+        if value != value.quantize(Decimal("0.01")):
+            raise ValueError("Amount must have at most 2 decimal places.")
+        return value
+
+
+class WithdrawalRead(BaseModel):
+    """A single withdrawal as returned to the rider."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rider_id: str
+    amount: Decimal
+    fee: Decimal
+    net_amount: Decimal
+    bank_code: str
+    bank_account_number: str
+    bank_account_name: str
+    provider: str
+    provider_reference: str | None
+    status: str
+    failure_reason: str | None
+    created_at: datetime
+    completed_at: datetime | None
