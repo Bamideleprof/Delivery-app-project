@@ -64,8 +64,12 @@ async def ensure_reserved_account(
     account_reference: str = f"USER-{user.id[:8].upper()}"
 
     if settings.TOPUP_DRY_RUN:
-        # Local-only fake account so we can test the flow end to end.
-        account_number: str = "9" + user.id.replace("-", "")[:9]
+        # Derive a fake 10-digit account number from the UUID. Take digits only
+        # so the result looks like a real Nigerian bank account.
+        digits_only: str = "".join(c for c in user.id if c.isdigit())
+        # Pad if the UUID happens to have fewer than 9 digits (rare, but safe).
+        digits_only = (digits_only + "0" * 9)[:9]
+        account_number: str = "9" + digits_only
         account = ReservedAccount(
             user_id=user.id,
             account_reference=account_reference,
