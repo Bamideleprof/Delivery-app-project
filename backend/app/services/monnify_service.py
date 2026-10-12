@@ -18,6 +18,8 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx
+import hashlib
+import hmac
 
 from app.config import get_settings
 from app.core.exceptions import ExternalServiceError
@@ -263,3 +265,32 @@ async def initiate_transfer(
         )
 
     return body["responseBody"]
+
+
+def verify_webhook_signature(
+    raw_body: bytes,
+    signature_header: str,
+) -> bool:
+    """
+    Verify a Monnify webhook signature.
+
+    Monnify computes an HMAC-SHA512 of the raw request body using the
+    client secret key and sends it as the `monnify-signature` header.
+    The check must be constant-time to avoid timing attacks.
+
+    Args:
+        raw_body: The exact bytes received in the request body.
+        signature_header: The value of the `monnify-signature` header.
+
+    Returns:
+        True if the signature matches; False otherwise.
+    """
+    secret: str = settings.MONNIFY_WEBHOOK_SECRET or settings.MONNIFY_SECRET_KEY
+    if not secret:
+        return False
+    computed: str = hmac.new(
+        secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha512,
+    ).hexdigest()
+    return hmac.compare_digest(computed, signature_header)

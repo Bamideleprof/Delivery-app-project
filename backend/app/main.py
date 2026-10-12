@@ -23,6 +23,7 @@ from app.api.auth import router as auth_router
 from app.api.riders import router as riders_router
 from app.api.orders import router as orders_router
 from app.api.wallet import router as wallet_router
+from app.api.webhooks import router as webhooks_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ app.include_router(riders_router, prefix=api_prefix)
 app.include_router(admin_router, prefix=api_prefix)
 app.include_router(orders_router, prefix=api_prefix)
 app.include_router(wallet_router, prefix=api_prefix)
+app.include_router(webhooks_router)
 
 # CORS
 app.add_middleware(
