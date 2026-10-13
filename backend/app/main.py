@@ -3,7 +3,7 @@ FastAPI application entry point.
 
 Run with: `uvicorn app.main:app --reload`
 """
-from app.api.auth import router as auth_router
+# from app.api.auth import router as auth_router
 
 import logging
 from collections.abc import AsyncGenerator
@@ -24,6 +24,8 @@ from app.api.riders import router as riders_router
 from app.api.orders import router as orders_router
 from app.api.wallet import router as wallet_router
 from app.api.webhooks import router as webhooks_router
+
+from app.workers.scheduler import shutdown_scheduler, start_scheduler
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -46,8 +48,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         raise RuntimeError("Database connection failed at startup")
 
     logger.info("Database connection verified")
+    
+    start_scheduler()
 
     yield
+    
+    shutdown_scheduler()
 
     await dispose_engine()
     logger.info("Shutdown complete")
