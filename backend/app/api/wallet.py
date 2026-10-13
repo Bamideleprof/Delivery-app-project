@@ -24,6 +24,8 @@ from app.models.wallet import Wallet
 from app.models.wallet_transaction import WalletTransaction
 from app.models.withdrawal import Withdrawal
 from app.models.wallet_topup import WalletTopup
+from app.schemas.rider import BankRead
+from app.services import bank_service
 from app.schemas.wallet import (
     TransactionRead,
     WalletRead,
@@ -189,3 +191,19 @@ async def list_topups_endpoint(
     result = await db.execute(stmt)
     rows = list(result.scalars().all())
     return [TopupRead.model_validate(r) for r in rows]
+
+
+@router.get(
+    "/banks",
+    response_model=list[BankRead],
+    summary="List supported banks for payouts.",
+    description=(
+        "Returns the list of Nigerian banks that riders can register "
+        "for withdrawals. Populated from Monnify (or a dry-run list)."
+    ),
+)
+async def list_banks_endpoint(
+    _user: User = Depends(get_current_user),
+) -> list[BankRead]:
+    banks = await bank_service.list_banks()
+    return [BankRead.model_validate(b) for b in banks]

@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     MONNIFY_WEBHOOK_SECRET: str = ""  # falls back to MONNIFY_SECRET_KEY if blank
     MONNIFY_TIMEOUT_SECONDS: int = 30
     TOPUP_DRY_RUN: bool = True
+    BANK_VERIFY_DRY_RUN: bool = True
 
     # ---------- RAG / AI ----------
     GEMINI_API_KEY: str = ""

@@ -89,6 +89,26 @@ class BankDetailsRequest(BaseModel):
             raise ValueError("Bank account number must be 10 digits.")
         return cleaned
 
+class BankVerifyRequest(BaseModel):
+    """Payload for POST /riders/bank-details/verify."""
+
+    bank_code: str = Field(..., min_length=2, max_length=10)
+    bank_account_number: str = Field(..., min_length=10, max_length=10)
+
+    @field_validator("bank_account_number")
+    @classmethod
+    def digits_only(cls, value: str) -> str:
+        cleaned: str = value.strip()
+        if not cleaned.isdigit():
+            raise ValueError("Bank account number must be 10 digits.")
+        return cleaned
+
+
+class BankRead(BaseModel):
+    """A supported bank."""
+
+    name: str = Field(..., description="Bank display name.")
+    code: str = Field(..., description="Bank code used by Monnify.")
 
 class RiderRejectRequest(BaseModel):
     """Payload for POST /admin/riders/{id}/reject."""

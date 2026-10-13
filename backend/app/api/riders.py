@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
+    get_current_rider,
     get_current_rider_any_status,
     require_rider,
 )
@@ -22,12 +23,12 @@ from app.database import get_db
 from app.models.rider_profile import RiderProfile
 from app.models.user import User
 from app.schemas.rider import (
-    BankDetailsRequest,
+    BankVerifyRequest,
     LocationUpdateRequest,
     RiderApplyRequest,
     RiderProfileRead,
 )
-from app.services import rider_service
+from app.services import rider_service, bank_service
 
 router: APIRouter = APIRouter(prefix="/riders", tags=["riders"])
 
@@ -118,25 +119,34 @@ async def update_location_endpoint(
 
 
 @router.post(
-    "/bank-details",
+    "/bank-details/verify",
     response_model=RiderProfileRead,
-    summary="Save verified bank details for withdrawals.",
+    summary="Verify and save bank details for withdrawals.",
     description=(
-        "Assumes the account name was verified via Monnify before this "
-        "call. Required before the rider's first withdrawal."
+        "Resolves the account holder's name via Monnify (or dry-run), "
+        "then saves the details to the rider's profile. Required before "
+        "the rider's first withdrawal."
     ),
 )
-async def save_bank_details_endpoint(
-    payload: BankDetailsRequest,
-    user_and_profile: tuple[User, RiderProfile] = Depends(get_current_rider_any_status),
+async def verify_and_save_bank_details_endpoint(
+    payload: BankVerifyRequest,
+    user_and_profile: tuple[User, RiderProfile] = Depends(get_current_rider),
     db: AsyncSession = Depends(get_db),
 ) -> RiderProfileRead:
     user, _ = user_and_profile
+
+    # Resolve the account name first.
+    verified_name: str = await bank_service.verify_account_name(
+        bank_code=payload.bank_code,
+        account_number=payload.bank_account_number,
+    )
+
+    # Save only after successful verification.
     profile: RiderProfile = await rider_service.set_bank_details(
         db,
         user,
         bank_code=payload.bank_code,
         bank_account_number=payload.bank_account_number,
-        bank_account_name=payload.account_name,
+        bank_account_name=verified_name,
     )
     return RiderProfileRead.model_validate(profile)
