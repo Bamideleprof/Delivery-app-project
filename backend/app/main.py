@@ -9,7 +9,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, status, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -24,6 +24,9 @@ from app.api.riders import router as riders_router
 from app.api.orders import router as orders_router
 from app.api.wallet import router as wallet_router
 from app.api.webhooks import router as webhooks_router
+from app.api.chat import router as chat_router
+from app.websockets.handlers import order_chat_websocket
+
 
 from app.workers.scheduler import shutdown_scheduler, start_scheduler
 
@@ -79,6 +82,7 @@ app.include_router(admin_router, prefix=api_prefix)
 app.include_router(orders_router, prefix=api_prefix)
 app.include_router(wallet_router, prefix=api_prefix)
 app.include_router(webhooks_router)
+app.include_router(chat_router, prefix=api_prefix)
 
 # CORS
 app.add_middleware(
@@ -140,3 +144,17 @@ async def health() -> JSONResponse:
         status_code=status.HTTP_200_OK if db_ok else status.HTTP_503_SERVICE_UNAVAILABLE,
         content=payload,
     )
+    
+    
+    # ---------- WebSocket routes ----------
+
+@app.websocket("/ws/orders/{order_id}")
+async def ws_order_chat(
+    websocket: WebSocket,
+    order_id: str,
+    token: str = "",
+) -> None:
+    """
+    WebSocket for order chat. Authenticates via `?token=<JWT>` query param.
+    """
+    await order_chat_websocket(websocket, order_id, token)

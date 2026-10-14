@@ -5,6 +5,7 @@ Re-exports every ORM model and top-level enum so Alembic and app code
 can import them from a single, stable location.
 """
 
+from app.models.message import Message, MessageType
 from app.models.order import (
     ConfirmationMethod,
     ItemSize,
@@ -36,6 +37,7 @@ __all__ = [
     "RiderProfile",
     "Order",
     "Withdrawal",
+    "Message",
     # Enums
     "UserRole",
     "ApprovalStatus",
@@ -46,4 +48,5 @@ __all__ = [
     "WalletTransactionType",
     "BalanceType",
     "WithdrawalStatus",
+    "MessageType",
 ]

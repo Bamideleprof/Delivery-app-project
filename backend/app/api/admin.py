@@ -5,16 +5,26 @@ Prefix: /{API_VERSION}/admin
 
 All routes require role=admin.
 """
+from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.order import Order, OrderStatus
 from app.api.deps import require_admin
 from app.database import get_db
 from app.models.rider_profile import RiderProfile
 from app.models.user import User
 from app.schemas.rider import RiderProfileRead, RiderRejectRequest
-from app.services import rider_service
+from app.services import rider_service, admin_service
+
+from app.schemas.admin import (
+    AdminOrderDetail,
+    AdminOrderListItem,
+    AdminOrderListResponse,
+    ResolveDisputeRequest,
+)
 
 router: APIRouter = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -66,3 +76,194 @@ async def reject_rider_endpoint(
         db, profile_id, reason=payload.reason
     )
     return RiderProfileRead.model_validate(profile)
+
+# =====================================================================
+# Orders
+# =====================================================================
+
+@router.get(
+    "/orders",
+    response_model=AdminOrderListResponse,
+    summary="List orders with optional filters.",
+    description=(
+        "Returns all orders, newest first. Filters are optional. "
+        "Pagination via limit/offset."
+    ),
+)
+async def admin_list_orders_endpoint(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+    status: Annotated[OrderStatus | None, Query()] = None,
+    buyer_id: Annotated[str | None, Query()] = None,
+    rider_id: Annotated[str | None, Query()] = None,
+    dispute_flagged: Annotated[bool | None, Query()] = None,
+    created_from: Annotated[datetime | None, Query()] = None,
+    created_to: Annotated[datetime | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AdminOrderListResponse:
+    orders, total = await admin_service.list_orders(
+        db,
+        status=status,
+        buyer_id=buyer_id,
+        rider_id=rider_id,
+        dispute_flagged=dispute_flagged,
+        created_from=created_from,
+        created_to=created_to,
+        limit=limit,
+        offset=offset,
+    )
+    items: list[AdminOrderListItem] = [
+        AdminOrderListItem(
+            id=o.id,
+            order_code=o.order_code,
+            status=o.status,
+            buyer_id=o.buyer_id,
+            rider_id=o.rider_id,
+            proposed_price=str(o.proposed_price),
+            agreed_price=str(o.agreed_price) if o.agreed_price is not None else None,
+            platform_fee=str(o.platform_fee) if o.platform_fee is not None else None,
+            rider_payout=str(o.rider_payout) if o.rider_payout is not None else None,
+            dispute_flagged=o.dispute_flagged,
+            created_at=o.created_at,
+            updated_at=o.updated_at,
+        )
+        for o in orders
+    ]
+    return AdminOrderListResponse(
+        items=items, total=total, limit=limit, offset=offset
+    )
+
+
+@router.get(
+    "/orders/{order_id}",
+    response_model=AdminOrderDetail,
+    summary="Full details for a single order.",
+)
+async def admin_get_order_endpoint(
+    order_id: str,
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminOrderDetail:
+    o: Order = await admin_service.get_order(db, order_id)
+    return AdminOrderDetail(
+        id=o.id,
+        order_code=o.order_code,
+        status=o.status,
+        buyer_id=o.buyer_id,
+        rider_id=o.rider_id,
+        pickup_address=o.pickup_address,
+        pickup_lat=str(o.pickup_lat) if o.pickup_lat is not None else None,
+        pickup_lng=str(o.pickup_lng) if o.pickup_lng is not None else None,
+        pickup_contact_name=o.pickup_contact_name,
+        pickup_contact_phone=o.pickup_contact_phone,
+        dropoff_address=o.dropoff_address,
+        dropoff_lat=str(o.dropoff_lat) if o.dropoff_lat is not None else None,
+        dropoff_lng=str(o.dropoff_lng) if o.dropoff_lng is not None else None,
+        recipient_name=o.recipient_name,
+        recipient_phone=o.recipient_phone,
+        item_description=o.item_description,
+        item_size=o.item_size.value if hasattr(o.item_size, "value") else str(o.item_size),
+        item_photo_url=o.item_photo_url,
+        special_notes=o.special_notes,
+        proposed_price=str(o.proposed_price),
+        agreed_price=str(o.agreed_price) if o.agreed_price is not None else None,
+        platform_fee=str(o.platform_fee) if o.platform_fee is not None else None,
+        rider_payout=str(o.rider_payout) if o.rider_payout is not None else None,
+        cancellation_reason=o.cancellation_reason,
+        cancelled_by=o.cancelled_by,
+        confirmation_method=(
+            o.confirmation_method.value
+            if hasattr(o.confirmation_method, "value")
+            else str(o.confirmation_method)
+        ),
+        auto_confirmed=o.auto_confirmed,
+        dispute_flagged=o.dispute_flagged,
+        dispute_reason=o.dispute_reason,
+        dispute_raised_at=o.dispute_raised_at,
+        dispute_resolved_at=o.dispute_resolved_at,
+        dispute_resolution_notes=o.dispute_resolution_notes,
+        created_at=o.created_at,
+        updated_at=o.updated_at,
+        accepted_at=o.accepted_at,
+        paid_at=o.paid_at,
+        picked_up_at=o.picked_up_at,
+        in_transit_at=o.in_transit_at,
+        delivered_at=o.delivered_at,
+        completed_at=o.completed_at,
+        cancelled_at=o.cancelled_at,
+    )
+
+
+# =====================================================================
+# Disputes
+# =====================================================================
+
+@router.get(
+    "/disputes",
+    response_model=AdminOrderListResponse,
+    summary="List disputed orders (open by default).",
+    description=(
+        "Returns orders flagged as disputed. Pass include_resolved=true "
+        "to also see disputes that have already been resolved."
+    ),
+)
+async def admin_list_disputes_endpoint(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+    include_resolved: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AdminOrderListResponse:
+    orders, total = await admin_service.list_disputes(
+        db,
+        include_resolved=include_resolved,
+        limit=limit,
+        offset=offset,
+    )
+    items: list[AdminOrderListItem] = [
+        AdminOrderListItem(
+            id=o.id,
+            order_code=o.order_code,
+            status=o.status,
+            buyer_id=o.buyer_id,
+            rider_id=o.rider_id,
+            proposed_price=str(o.proposed_price),
+            agreed_price=str(o.agreed_price) if o.agreed_price is not None else None,
+            platform_fee=str(o.platform_fee) if o.platform_fee is not None else None,
+            rider_payout=str(o.rider_payout) if o.rider_payout is not None else None,
+            dispute_flagged=o.dispute_flagged,
+            created_at=o.created_at,
+            updated_at=o.updated_at,
+        )
+        for o in orders
+    ]
+    return AdminOrderListResponse(
+        items=items, total=total, limit=limit, offset=offset
+    )
+
+
+@router.post(
+    "/orders/{order_id}/resolve",
+    response_model=AdminOrderDetail,
+    summary="Resolve an open dispute with notes.",
+    description=(
+        "Marks the dispute as resolved. Does NOT move money — refunds "
+        "and reversals happen when the buyer raises the dispute."
+    ),
+)
+async def admin_resolve_dispute_endpoint(
+    order_id: str,
+    payload: ResolveDisputeRequest,
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminOrderDetail:
+    order: Order = await admin_service.resolve_dispute(
+        db,
+        order_id=order_id,
+        resolution_notes=payload.resolution_notes,
+    )
+    # Re-fetch via get_order to reuse the same detail serializer.
+    return await admin_get_order_endpoint(
+        order_id=order.id, _admin=_admin, db=db
+    )
