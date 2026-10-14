@@ -73,7 +73,7 @@ async def list_messages(
     stmt = (
         select(Message)
         .where(Message.order_id == order.id)
-        .order_by(Message.created_at.desc())
+        .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(limit)
         .offset(offset)
     )

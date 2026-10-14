@@ -39,11 +39,14 @@ from app.models.rider_profile import ApprovalStatus, RiderProfile
 from app.models.user import User, UserRole
 from app.services import wallet_service
 from app.models.wallet_transaction import WalletTransactionType
-
+import logging
+from app.services import chat_service
+from app.websockets.manager import manager
 settings = get_settings()
 
 _CENT: Final[Decimal] = Decimal("0.01")
 
+logger = logging.getLogger(__name__)
 
 # ---------- Domain errors ----------
 
@@ -104,6 +107,39 @@ def _now() -> datetime:
     """Timezone-aware UTC now (naive to match MySQL DATETIME columns)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
+
+async def _announce(
+    db: AsyncSession,
+    order: Order,
+    *,
+    actor_id: str,
+    content: str,
+) -> None:
+    """
+    Post a system message to the order's chat thread and broadcast it.
+
+    Called after every state transition. Failures are logged but never
+    bubble up — the state change already succeeded; a missing
+    announcement should not roll it back.
+    """
+    from app.schemas.message import MessageRead
+
+    try:
+        message = await chat_service.post_system_message(
+            db,
+            order=order,
+            actor_id=actor_id,
+            content=content,
+        )
+        payload = MessageRead.model_validate(message).model_dump(mode="json")
+        await manager.broadcast(
+            order.id,
+            {"event": "system", "data": payload},
+        )
+    except Exception:
+        logger.exception(
+            "Failed to post system message for order %s", order.id
+        )
 
 def _compute_fees(agreed_price: Decimal) -> tuple[Decimal, Decimal]:
     """
@@ -350,7 +386,14 @@ async def accept_order(
     order.accepted_at = now
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=rider.id,
+        content=f"Rider accepted the order. Proposed price: ₦{order.proposed_price}",
+    )
     return order
+    
 
 
 # ---------- Price negotiation ----------
@@ -401,6 +444,16 @@ async def accept_price(
     order.status = OrderStatus.AGREED
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=user.id,
+        content=(
+            f"Price agreed at ₦{order.agreed_price}. "
+            f"Platform fee: ₦{order.platform_fee}, "
+            f"rider receives ₦{order.rider_payout}."
+        ),
+    )
     return order
 
 
@@ -451,6 +504,12 @@ async def mark_paid(
     order.paid_at = _now()
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=buyer.id,
+        content=f"Buyer paid ₦{order.agreed_price}. Rider can proceed with pickup.",
+    )
     return order
 
 
@@ -469,7 +528,14 @@ async def mark_picked_up(
     order.picked_up_at = _now()
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=rider.id,
+        content="Rider picked up the item.",
+    )
     return order
+
 
 
 async def mark_in_transit(
@@ -485,6 +551,12 @@ async def mark_in_transit(
     order.in_transit_at = _now()
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=rider.id,
+        content="Rider is on the way to the dropoff location.",
+    )
     return order
 
 
@@ -511,7 +583,14 @@ async def mark_arrived(
         order.delivery_photo_url = photo_url
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=rider.id,
+        content="Rider has arrived at the dropoff. Awaiting buyer confirmation.",
+    )
     return order
+    
 
 
 # ---------- Delivery confirmation ----------
@@ -565,6 +644,15 @@ async def confirm_manual(
     order.delivered_at = now
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=buyer.id,
+        content=(
+            f"Buyer confirmed receipt. "
+            f"Rider's ₦{order.rider_payout} has been released."
+        ),
+    )
     return order
 
 
@@ -600,6 +688,15 @@ async def confirm_qr(
     order.delivered_at = now
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=rider.id,
+        content=(
+            f"Delivery confirmed via QR. "
+            f"Rider's ₦{order.rider_payout} has been released."
+        ),
+    )
     return order
 
 
@@ -680,7 +777,16 @@ async def cancel_order(
 
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=user.id,
+        content=(
+            f"Order cancelled. Reason: {reason}"
+        ),
+    )
     return order
+    
 
 
 # ---------- Dispute ----------
@@ -735,4 +841,11 @@ async def raise_dispute(
     order.dispute_raised_at = now
     await db.commit()
     await db.refresh(order)
+    await _announce(
+        db,
+        order,
+        actor_id=buyer.id,
+        content=f"Buyer raised a dispute: {reason}. Order is under review.",
+    )
     return order
+    

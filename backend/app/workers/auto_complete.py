@@ -18,7 +18,8 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.models.order import Order, OrderStatus
 from app.models.wallet_transaction import WalletTransactionType
-from app.services import wallet_service
+from app.services import wallet_service, chat_service
+from app.websockets.manager import manager
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -67,6 +68,15 @@ async def run_auto_complete() -> int:
                 )
                 now: datetime = _now()
                 order.status = OrderStatus.DELIVERED
+                await _announce_auto_complete(
+                    db,
+                    order,
+                    actor_id=order.rider_id,
+                    content=(
+                        "Order auto-completed after the confirmation window. "
+                        "Rider has been paid."
+                    ),
+                )
                 order.auto_confirmed = True
                 order.delivered_at = now
                 await db.flush()
@@ -85,3 +95,25 @@ async def run_auto_complete() -> int:
         await db.commit()
 
     return len(orders)
+
+
+async def _announce_auto_complete(db, order, *, actor_id: str, content: str) -> None:
+    """Post a system message for a worker-driven state change."""
+    from app.schemas.message import MessageRead
+
+    try:
+        message = await chat_service.post_system_message(
+            db,
+            order=order,
+            actor_id=actor_id,
+            content=content,
+        )
+        payload = MessageRead.model_validate(message).model_dump(mode="json")
+        await manager.broadcast(
+            order.id,
+            {"event": "system", "data": payload},
+        )
+    except Exception:
+        logger.exception(
+            "Auto-complete announcement failed for order %s", order.id
+        )
