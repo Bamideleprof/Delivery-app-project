@@ -26,6 +26,7 @@ from app.api.wallet import router as wallet_router
 from app.api.webhooks import router as webhooks_router
 from app.api.chat import router as chat_router
 from app.websockets.handlers import order_chat_websocket
+from app.api.support import router as support_router
 
 
 from app.workers.scheduler import shutdown_scheduler, start_scheduler
@@ -83,6 +84,7 @@ app.include_router(orders_router, prefix=api_prefix)
 app.include_router(wallet_router, prefix=api_prefix)
 app.include_router(webhooks_router)
 app.include_router(chat_router, prefix=api_prefix)
+app.include_router(support_router, prefix=api_prefix)
 
 # CORS
 app.add_middleware(

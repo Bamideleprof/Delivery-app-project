@@ -61,18 +61,21 @@ class Settings(BaseSettings):
     MONNIFY_WALLET_ACCOUNT_NUMBER: str = ""
     MONNIFY_BASE_URL: str = "https://sandbox.monnify.com"
     MONNIFY_ENV: Literal["SANDBOX", "PRODUCTION"] = "SANDBOX"
-    WITHDRAWAL_DRY_RUN: bool = True  # flip to False in dev if needed
+    WITHDRAWAL_DRY_RUN: bool = False  # flip to False in dev if needed
     MONNIFY_WEBHOOK_SECRET: str = ""  # falls back to MONNIFY_SECRET_KEY if blank
     MONNIFY_TIMEOUT_SECONDS: int = 30
-    TOPUP_DRY_RUN: bool = True
-    BANK_VERIFY_DRY_RUN: bool = True
-
+    TOPUP_DRY_RUN: bool = False
+    BANK_VERIFY_DRY_RUN: bool = False
+    MONNIFY_MFA_ENABLED: bool = True
+    
     # ---------- RAG / AI ----------
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     GEMINI_API_KEY: str = ""
     CHROMA_DB_PATH: str = "./chroma_data"
     CHROMA_COLLECTION_NAME: str = "support_knowledge"
-    RAG_TOP_K: int = Field(default=5, ge=1, le=20)
-    RAG_MIN_RELEVANCE: float = Field(default=0.7, ge=0.0, le=1.0)
+    RAG_TOP_K: int = 5     #Field(default=5, ge=1, le=20)
+    RAG_MIN_RELEVANCE: float = 0.7     #Field(default=0.7, ge=0.0, le=1.0)
 
     # ---------- Delivery Confirmation ----------
     ENABLE_MANUAL_CONFIRMATION: bool = True
