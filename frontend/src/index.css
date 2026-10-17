@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* Dark mode: activates with `.dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens */
+@theme {
+  --color-primary:        #f97316;
+  --color-primary-hover:  #ea580c;
+  --color-primary-active: #c2410c;
+  --color-primary-light:  #fff7ed;
+
+  --color-success:        #22c55e;
+  --color-success-hover:  #16a34a;
+  --color-success-light:  #f0fdf4;
+
+  --color-info:    #3b82f6;
+  --color-warning: #f59e0b;
+  --color-danger:  #ef4444;
+
+  --radius-card: 12px;
+  --radius-btn:  10px;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Base styles */
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-white text-gray-900 antialiased dark:bg-zinc-950 dark:text-gray-50;
+  font-family: var(--font-sans);
+}
+
+/* Smooth transitions */
+@media (prefers-reduced-motion: no-preference) {
+  body, button, a, input, textarea, select {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+}
+
+/* Focus rings */
+*:focus-visible {
+  @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-white dark:ring-offset-zinc-950;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { @apply bg-gray-100 dark:bg-zinc-900; }
+::-webkit-scrollbar-thumb { @apply bg-gray-300 dark:rounded-full dark:bg-zinc-700; }
+::-webkit-scrollbar-thumb:hover { @apply bg-gray-400 dark:bg-zinc-600; }
