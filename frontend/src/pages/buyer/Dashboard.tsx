@@ -1,52 +1,68 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
+import { getMyOrders } from '@/api/orders';
+import { OrderCard } from '@/components/order/OrderCard';
+import type { Order } from '@/types/order';
+import { PackagePlus } from 'lucide-react';
 
 export function BuyerDashboard() {
-  const { user, wallet, logout } = useAuth();
+  const { user, wallet } = useAuth();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    getMyOrders().then(setOrders).catch(console.error).finally(() => setLoading(false));
+  }, []);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 md:px-8 py-10 space-y-6">
-      <div className="flex items-start justify-between">
+    <div className="max-w-5xl mx-auto px-4 md:px-8 py-10 space-y-8">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">
-            Welcome, {user?.full_name}
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            <Badge color="orange">Buyer</Badge>
-          </p>
+          <h1 className="text-2xl md:text-3xl font-bold">Welcome, {user?.full_name}</h1>
+          <p className="text-gray-500 dark:text-gray-400">Manage your deliveries here.</p>
         </div>
-        <Button variant="outline" size="sm" onClick={logout}>
-          Log out
-        </Button>
+        <Link to="/buyer/new-order">
+          <Button className="gap-2">
+            <PackagePlus className="w-4 h-4" />
+            New Delivery
+          </Button>
+        </Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">
-            Wallet balance
-          </p>
-          <p className="text-3xl font-bold">
-            ₦{wallet ? Number(wallet.available_balance).toLocaleString() : '—'}
-          </p>
+        <Card className="bg-primary text-white border-0 shadow-md">
+          <p className="text-white/80 text-sm mb-1">Wallet Balance</p>
+          <p className="text-3xl font-bold">₦{wallet ? Number(wallet.available_balance).toLocaleString() : '—'}</p>
+          <Link to="/wallet">
+            <Button variant="outline" size="sm" className="mt-4 bg-white/10 hover:bg-white/20 text-white border-0">
+              Top Up / View Wallet
+            </Button>
+          </Link>
         </Card>
-
         <Card>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">
-            Pending
-          </p>
-          <p className="text-3xl font-bold">
-            ₦{wallet ? Number(wallet.pending_balance).toLocaleString() : '—'}
-          </p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mb-1">Recent Orders</p>
+          <p className="text-3xl font-bold">{orders.length}</p>
         </Card>
       </div>
 
-      <Card>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          Order creation, wallet top-up, and chat coming in the next batch.
-        </p>
-      </Card>
+      <div>
+        <h2 className="text-xl font-bold mb-4">Recent Deliveries</h2>
+        {loading ? (
+          <p className="text-gray-500">Loading orders...</p>
+        ) : orders.length === 0 ? (
+          <Card className="text-center py-10">
+            <p className="text-gray-500 mb-4">You haven't created any delivery requests yet.</p>
+            <Link to="/buyer/new-order"><Button>Create your first delivery</Button></Link>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {orders.map(order => <OrderCard key={order.id} order={order} />)}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

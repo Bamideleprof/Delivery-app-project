@@ -17,3 +17,25 @@ export interface Wallet {
   total_withdrawn: string;
   created_at: string;
 }
+
+export interface WalletTransaction {
+  id: string;
+  type: string;
+  balance_type: string;
+  amount: string;
+  balance_after: string;
+  reference: string | null;
+  description: string | null;
+  order_id: string | null;
+  created_at: string;
+}
+
+export interface ReservedAccount {
+  id: string;
+  user_id: string;
+  bank_name: string;
+  bank_code: string;
+  account_number: string;
+  account_name: string;
+  created_at: string;
+}

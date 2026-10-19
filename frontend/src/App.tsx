@@ -8,6 +8,7 @@ import { BuyerDashboard } from '@/pages/buyer/Dashboard';
 import { RiderDashboard } from '@/pages/rider/Dashboard';
 import { AdminDashboard } from '@/pages/admin/Dashboard';
 import { NotFound } from '@/pages/NotFound';
+import { CreateOrder } from '@/pages/buyer/CreateOrder';
 
 function App() {
   return (
@@ -29,6 +30,15 @@ function App() {
         }
       />
 
+      <Route
+        path="/buyer/new-order"
+        element={
+         <ProtectedRoute role="buyer">
+           <AppShell><CreateOrder /></AppShell>
+         </ProtectedRoute>
+       }
+     />
+
       {/* Rider — protected */}
       <Route
         path="/rider"
@@ -40,6 +50,7 @@ function App() {
           </ProtectedRoute>
         }
       />
+
 
       {/* Admin — protected */}
       <Route
