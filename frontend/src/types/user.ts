@@ -1,3 +1,10 @@
+/**
+ * NOTE ON TERMINOLOGY:
+ * The backend and database use the role 'buyer' to represent the person 
+ * ordering a delivery. 
+ * However, in the User Interface, we refer to them as a 'Customer' 
+ * because it is more user-friendly.
+ */
 export type UserRole = 'buyer' | 'rider' | 'admin';
 
 export interface User {

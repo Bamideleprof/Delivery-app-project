@@ -1,24 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
-import {
-  fetchMe,
-  fetchWallet,
-  login as loginRequest,
-  signup as signupRequest,
-  type LoginPayload,
-  type SignupPayload,
-} from '@/api/auth';
-import {
-  getStoredToken,
-  setStoredToken,
-  setUnauthorizedHandler,
-} from '@/api/client';
+import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode,} from 'react';
+import { fetchMe, fetchWallet, login as loginRequest, signup as signupRequest, type LoginPayload, type SignupPayload,} from '@/api/auth';
+import { getStoredToken, setStoredToken, setUnauthorizedHandler, } from '@/api/client';
 import type { User } from '@/types/user';
 import type { Wallet } from '@/types/wallet';
 

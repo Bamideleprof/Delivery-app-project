@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge'; // Your custom badge
 import { getMyOrders } from '@/api/orders';
 import { OrderCard } from '@/components/order/OrderCard';
+import { getRoleLabel } from '@/lib/constants';
 import type { Order } from '@/types/order';
 import { PackagePlus } from 'lucide-react';
 
 export function BuyerDashboard() {
-  const { user, wallet } = useAuth();
+  const { user, wallet, logout } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -22,7 +24,10 @@ export function BuyerDashboard() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Welcome, {user?.full_name}</h1>
-          <p className="text-gray-500 dark:text-gray-400">Manage your deliveries here.</p>
+          <div className="flex items-center gap-2 mt-1">
+            {user && <Badge color="orange">{getRoleLabel(user.role)}</Badge>}
+            <button onClick={logout} className="text-sm text-gray-500 hover:text-red-500">Log out</button>
+          </div>
         </div>
         <Link to="/buyer/new-order">
           <Button className="gap-2">

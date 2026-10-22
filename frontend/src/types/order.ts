@@ -7,6 +7,7 @@ export type OrderStatus =
   | 'in_transit'
   | 'delivered'
   | 'completed'
+  | 'disputed'
   | 'cancelled'
   | 'failed'
   | 'expired'
@@ -30,4 +31,7 @@ export interface Order {
   status: OrderStatus;
   created_at: string;
   delivery_qr_token?: string | null;
+  rider_marked_arrived_at?: string | null;
+  dispute_reason?: string | null;
+  is_rated: boolean;
 }

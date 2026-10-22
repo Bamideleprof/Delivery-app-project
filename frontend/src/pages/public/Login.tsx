@@ -1,15 +1,24 @@
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/hooks/useAuth';
 import { extractErrorMessage } from '@/api/client';
 import { dashboardForRole } from '@/components/auth/ProtectedRoute';
+import { getRoleLabel } from '@/lib/constants';
+import type { UserRole } from '@/types/user';
+
+type LoginRole = 'buyer' | 'rider';
 
 export function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { login, logout } = useAuth();
+
+  const urlRole = searchParams.get('role') as LoginRole | null;
+  // If no role is in the URL (e.g., after logout), default to 'buyer'
+  const currentRole = urlRole === 'rider' ? 'rider' : 'buyer';
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +31,14 @@ export function Login() {
     setSubmitting(true);
     try {
       const user = await login({ phone, password });
-      navigate(dashboardForRole(user.role), { replace: true });
+      
+      if (user.role !== currentRole) {
+        logout();
+        setError(`This is a ${getRoleLabel(currentRole)} login portal. Your account is registered as a ${getRoleLabel(user.role)}.`);
+        return;
+      }
+
+      navigate(dashboardForRole(user.role as UserRole), { replace: true });
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -31,11 +47,14 @@ export function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-gray-50 dark:bg-zinc-950">
       <Card className="w-full max-w-md">
-        <h1 className="text-2xl font-bold mb-1">Welcome back</h1>
+        
+        <h1 className="text-2xl font-bold mb-1">
+          {getRoleLabel(currentRole)} Login
+        </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-          Sign in to continue.
+          {currentRole === 'buyer' ? 'Sign in to send deliveries.' : 'Sign in to start earning.'}
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -65,13 +84,23 @@ export function Login() {
           )}
 
           <Button type="submit" loading={submitting} className="w-full">
-            Sign in
+            Sign in as {getRoleLabel(currentRole)}
           </Button>
         </form>
 
-        <p className="text-sm text-center text-gray-500 dark:text-gray-400 mt-6">
+        {/* Text link to switch portals instead of a toggle */}
+        <div className="mt-6 text-center border-t border-gray-100 dark:border-zinc-800 pt-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {currentRole === 'buyer' ? 'Are you a rider?' : 'Are you a customer?'}{' '}
+            <Link to={`/login?role=${currentRole === 'buyer' ? 'rider' : 'buyer'}`} className="text-primary font-medium hover:underline">
+              Go to {currentRole === 'buyer' ? 'Rider' : 'Customer'} Login
+            </Link>
+          </p>
+        </div>
+
+        <p className="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
           Don't have an account?{' '}
-          <Link to="/signup" className="text-primary font-medium hover:underline">
+          <Link to={`/signup?role=${currentRole}`} className="text-primary font-medium hover:underline">
             Sign up
           </Link>
         </p>

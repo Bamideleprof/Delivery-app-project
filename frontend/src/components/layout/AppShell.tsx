@@ -22,7 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="inline-flex items-center justify-center w-9 h-9 bg-primary text-white rounded-lg shadow-sm">
               <Package className="w-5 h-5" strokeWidth={2.5} />
             </span>
-            <span className="hidden sm:inline">Delivery</span>
+            <span className="hidden sm:inline">Delivery App</span>
           </Link>
 
           {user?.role === 'buyer' && (

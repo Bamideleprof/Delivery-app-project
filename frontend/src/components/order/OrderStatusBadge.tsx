@@ -10,6 +10,7 @@ const statusMap: Record<OrderStatus, { label: string; color: BadgeColor }> = {
   in_transit: { label: 'In Transit', color: 'orange' },
   delivered: { label: 'Delivered', color: 'green' },
   completed: { label: 'Completed', color: 'green' },
+  disputed: { label: 'Under Review', color: 'red' }, // <-- ADDED
   cancelled: { label: 'Cancelled', color: 'gray' },
   failed: { label: 'Failed', color: 'red' },
   expired: { label: 'Expired', color: 'gray' },
