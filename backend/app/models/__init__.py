@@ -27,6 +27,8 @@ from app.models.wallet_transaction import (
     WalletTransactionType,
 )
 from app.models.withdrawal import Withdrawal, WithdrawalStatus
+from app.models.rating import Rating
+
 __all__ = [
     # Models
     "User",
@@ -38,6 +40,7 @@ __all__ = [
     "Order",
     "Withdrawal",
     "Message",
+    "Rating",
     # Enums
     "UserRole",
     "ApprovalStatus",

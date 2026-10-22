@@ -42,6 +42,10 @@ from app.models.wallet_transaction import WalletTransactionType
 import logging
 from app.services import chat_service
 from app.websockets.manager import manager
+from app.models.rating import Rating
+from app.models.rider_profile import RiderProfile
+
+
 settings = get_settings()
 
 _CENT: Final[Decimal] = Decimal("0.01")
@@ -793,7 +797,7 @@ async def cancel_order(
 
 async def raise_dispute(
     db: AsyncSession,
-    buyer: User,
+    user: User, # Can be buyer OR rider now
     order_id: str,
     *,
     reason: str,
@@ -805,7 +809,10 @@ async def raise_dispute(
     Flags the order for admin review.
     """
     order: Order = await _load_order_for_update(db, order_id)
-    _assert_buyer(order, buyer)
+    
+    # Allow both buyer and rider to raise a dispute
+    if user.id not in (order.buyer_id, order.rider_id):
+        raise OrderNotYoursError("You are not a party to this order.")
 
     disputable: tuple[OrderStatus, ...] = (
         OrderStatus.PAID,
@@ -816,36 +823,57 @@ async def raise_dispute(
         raise InvalidOrderStateError(
             action="dispute", current_status=order.status
         )
-
-    if order.agreed_price is not None:
-        await wallet_service.refund_to_buyer(
-            db,
-            user_id=order.buyer_id,
-            amount=order.agreed_price,
-            order_id=order.id,
-            description=f"Refund for disputed order {order.order_code}",
-        )
-    if order.rider_id is not None and order.rider_payout is not None:
-        await wallet_service.reverse_pending(
-            db,
-            user_id=order.rider_id,
-            amount=order.rider_payout,
-            order_id=order.id,
-            description=f"Order {order.order_code} disputed by buyer.",
-        )
-
-    now: datetime = _now()
-    order.status = OrderStatus.FAILED
+        
+    # FREEZE: No money moves here. Admin decides later.
+    order.status = OrderStatus.DISPUTED
     order.dispute_flagged = True
     order.dispute_reason = reason
-    order.dispute_raised_at = now
+    order.dispute_raised_at = _now()
     await db.commit()
     await db.refresh(order)
-    await _announce(
-        db,
-        order,
-        actor_id=buyer.id,
-        content=f"Buyer raised a dispute: {reason}. Order is under review.",
-    )
-    return order
     
+    await _announce(db, order, actor_id=user.id, content=f"Issue reported: {reason}. The order is under review.")
+    return order
+
+async def rate_rider(
+        db: AsyncSession,
+        buyer: User,
+        order_id: str,
+        *,
+        score: int,
+        comment: str | None,
+) -> None:
+        
+        order: Order = await _load_order(db, order_id)
+        _assert_buyer(order, buyer)
+    
+        if order.status not in (OrderStatus.DELIVERED, OrderStatus.COMPLETED):
+            raise BusinessRuleError("You can only rate completed deliveries.")
+        if order.rider_id is None:
+            raise BusinessRuleError("This order has no rider.")
+
+        # Check if already rated
+        existing = await db.execute(select(Rating).where(Rating.order_id == order.id))
+        
+        if existing.scalar_one_or_none():
+            raise BusinessRuleError("You have already rated this delivery.")
+
+        # 1. Save Rating
+        rating = Rating(
+            order_id=order.id, rated_by=buyer.id, rated_user=order.rider_id,
+            score=score, comment=comment
+        )
+        db.add(rating)
+
+        # 2. Update Rider's Average
+        profile_stmt = select(RiderProfile).where(RiderProfile.user_id == order.rider_id).with_for_update()
+        profile = (await db.execute(profile_stmt)).scalar_one()
+    
+        total_score = (float(profile.rating_avg) * profile.total_trips) + score
+        profile.total_trips += 1
+        profile.rating_avg = round(total_score / profile.total_trips, 2)
+
+        await db.commit()
+        
+        order.is_rated = True # <-- ADD THIS
+        await db.commit()

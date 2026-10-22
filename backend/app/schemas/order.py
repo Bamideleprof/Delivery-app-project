@@ -1,12 +1,5 @@
 """
 Pydantic schemas for order creation, negotiation, and lifecycle.
-
-Request schemas are used by /orders/* routes. Response schemas are
-split into two views:
-
-    - OrderRead         : full order, buyer & admin only
-    - OrderReadWithQR   : OrderRead + the delivery QR token (buyer only)
-    - OrderAvailableRead: masked view for riders browsing available orders
 """
 
 from datetime import datetime
@@ -31,27 +24,23 @@ _MAX_URL_LENGTH: Final[int] = 500
 class OrderCreateRequest(BaseModel):
     """Payload for POST /orders (buyer creates a delivery request)."""
 
-    # Pickup
     pickup_address: str = Field(..., min_length=5, max_length=_MAX_ADDRESS_LENGTH)
     pickup_lat: Decimal | None = Field(default=None, ge=Decimal("-90"), le=Decimal("90"))
     pickup_lng: Decimal | None = Field(default=None, ge=Decimal("-180"), le=Decimal("180"))
     pickup_contact_name: str | None = Field(default=None, max_length=150)
     pickup_contact_phone: str | None = Field(default=None, max_length=15)
 
-    # Dropoff
     dropoff_address: str = Field(..., min_length=5, max_length=_MAX_ADDRESS_LENGTH)
     dropoff_lat: Decimal | None = Field(default=None, ge=Decimal("-90"), le=Decimal("90"))
     dropoff_lng: Decimal | None = Field(default=None, ge=Decimal("-180"), le=Decimal("180"))
     recipient_name: str = Field(..., min_length=2, max_length=150)
     recipient_phone: str = Field(..., min_length=10, max_length=15)
 
-    # Item
     item_description: str = Field(..., min_length=3, max_length=_MAX_DESCRIPTION_LENGTH)
     item_size: ItemSize
     item_photo_url: str | None = Field(default=None, max_length=_MAX_URL_LENGTH)
     special_notes: str | None = Field(default=None, max_length=_MAX_DESCRIPTION_LENGTH)
 
-    # Pricing
     proposed_price: Decimal = Field(..., ge=_MIN_PRICE, le=_MAX_PRICE)
 
     @field_validator("recipient_phone", "pickup_contact_phone")
@@ -69,32 +58,33 @@ class OrderCreateRequest(BaseModel):
 
 class PriceProposeRequest(BaseModel):
     """Payload for POST /orders/{id}/propose-price."""
-
     amount: Decimal = Field(..., ge=_MIN_PRICE, le=_MAX_PRICE)
 
 
 class MarkArrivedRequest(BaseModel):
     """Payload for POST /orders/{id}/rider-arrived."""
-
     photo_url: str | None = Field(default=None, max_length=_MAX_URL_LENGTH)
 
 
 class QRConfirmRequest(BaseModel):
-    """Payload for POST /orders/{id}/verify-qr (rider scans buyer's QR)."""
-
+    """Payload for POST /orders/{id}/verify-qr."""
     qr_token: str = Field(..., min_length=10, max_length=200)
 
 
 class OrderCancelRequest(BaseModel):
     """Payload for POST /orders/{id}/cancel."""
-
     reason: str = Field(..., min_length=5, max_length=500)
 
 
 class OrderDisputeRequest(BaseModel):
-    """Payload for POST /orders/{id}/dispute (buyer only)."""
-
+    """Payload for POST /orders/{id}/dispute."""
     reason: str = Field(..., min_length=5, max_length=_MAX_DESCRIPTION_LENGTH)
+
+
+class RateOrderRequest(BaseModel):
+    """Payload for POST /orders/{id}/rate."""
+    score: int = Field(..., ge=1, le=5, description="Rating from 1 to 5 stars")
+    comment: str | None = Field(default=None, max_length=500)
 
 
 # ---------- Responses ----------
@@ -139,6 +129,7 @@ class OrderRead(BaseModel):
     qr_verified_at: datetime | None
     buyer_confirmed_at: datetime | None
     auto_confirmed: bool
+    is_rated: bool
     delivery_photo_url: str | None
     rider_marked_arrived_at: datetime | None
 
@@ -161,23 +152,12 @@ class OrderRead(BaseModel):
 
 
 class OrderReadWithQR(OrderRead):
-    """
-    OrderRead plus the delivery QR token.
-
-    Returned to the buyer only — the token is the buyer's proof of
-    receipt and must never be exposed to the rider.
-    """
-
+    """OrderRead plus the delivery QR token."""
     delivery_qr_token: str | None
 
 
 class OrderAvailableRead(BaseModel):
-    """
-    Masked order view for riders browsing available orders.
-
-    Hides exact contact details and the QR token until the rider has
-    accepted. Full details are returned by GET /orders/{id} after accept.
-    """
+    """Masked order view for riders browsing available orders."""
 
     model_config = ConfigDict(from_attributes=True)
 

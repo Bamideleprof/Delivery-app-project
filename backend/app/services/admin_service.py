@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessRuleError, NotFoundError
 from app.models.order import Order, OrderStatus
 
+from app.services import wallet_service
+from app.models.wallet_transaction import WalletTransactionType
+
 
 # ---------- Domain errors ----------
 
@@ -155,6 +158,7 @@ async def resolve_dispute(
     db: AsyncSession,
     *,
     order_id: str,
+    action: str,
     resolution_notes: str,
 ) -> Order:
     """
@@ -179,15 +183,26 @@ async def resolve_dispute(
         DisputeAlreadyResolvedError: If already resolved.
     """
     stmt = select(Order).where(Order.id == order_id).with_for_update()
-    result = await db.execute(stmt)
-    order: Order | None = result.scalar_one_or_none()
-    if order is None:
-        raise OrderNotFoundError(order_id=order_id)
-
-    if not order.dispute_flagged:
+    order = (await db.execute(stmt)).scalar_one_or_none()
+    
+    if not order or not order.dispute_flagged:
         raise NotADisputedOrderError(order_id=order_id)
     if order.dispute_resolved_at is not None:
         raise DisputeAlreadyResolvedError(order_id=order_id)
+
+    if action == "refund_buyer":
+        # Reverse rider pending, refund buyer
+        if order.rider_id and order.rider_payout:
+            await wallet_service.reverse_pending(db, user_id=order.rider_id, amount=order.rider_payout, order_id=order.id)
+        if order.agreed_price:
+            await wallet_service.refund_to_buyer(db, user_id=order.buyer_id, amount=order.agreed_price, order_id=order.id)
+        order.status = OrderStatus.FAILED
+
+    elif action == "pay_rider":
+        # Release rider pending to available
+        if order.rider_id and order.rider_payout:
+            await wallet_service.release_pending(db, user_id=order.rider_id, amount=order.rider_payout, order_id=order.id)
+        order.status = OrderStatus.COMPLETED
 
     order.dispute_resolved_at = _now()
     order.dispute_resolution_notes = resolution_notes

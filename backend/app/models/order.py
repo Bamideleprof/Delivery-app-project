@@ -61,6 +61,7 @@ class OrderStatus(str, Enum):
     IN_TRANSIT = "in_transit"
     DELIVERED = "delivered"
     COMPLETED = "completed"
+    DISPUTED = "disputed"
     CANCELLED = "cancelled"
     FAILED = "failed"
     EXPIRED = "expired"
@@ -251,6 +252,7 @@ class Order(Base):
     auto_confirmed: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+    is_rated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False) 
     delivery_photo_url: Mapped[str | None] = mapped_column(
         String(500), nullable=True
     )

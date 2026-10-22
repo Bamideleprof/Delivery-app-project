@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     ORDER_EXPIRY_MINUTES: int = Field(default=15, ge=1)
 
     # ---------- Platform Scope ----------
-    COVERAGE_STATE: str = "Ekiti"
+    COVERAGE_STATE: str = "Global"
 
     @field_validator("SECRET_KEY", "QR_SECRET_SALT")
     @classmethod

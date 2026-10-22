@@ -243,27 +243,17 @@ async def admin_list_disputes_endpoint(
     )
 
 
-@router.post(
-    "/orders/{order_id}/resolve",
-    response_model=AdminOrderDetail,
-    summary="Resolve an open dispute with notes.",
-    description=(
-        "Marks the dispute as resolved. Does NOT move money — refunds "
-        "and reversals happen when the buyer raises the dispute."
-    ),
-)
+@router.post("/orders/{order_id}/resolve")
 async def admin_resolve_dispute_endpoint(
     order_id: str,
     payload: ResolveDisputeRequest,
     _admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
-) -> AdminOrderDetail:
-    order: Order = await admin_service.resolve_dispute(
-        db,
-        order_id=order_id,
-        resolution_notes=payload.resolution_notes,
+):
+    order = await admin_service.resolve_dispute(
+        db, 
+        order_id=order_id, 
+        action=payload.action, 
+        resolution_notes=payload.resolution_notes
     )
-    # Re-fetch via get_order to reuse the same detail serializer.
-    return await admin_get_order_endpoint(
-        order_id=order.id, _admin=_admin, db=db
-    )
+    return await admin_get_order_endpoint(order_id=order.id, _admin=_admin, db=db)

@@ -23,12 +23,13 @@ _NOTES_MAX_LENGTH: Final[int] = 1000
 
 class ResolveDisputeRequest(BaseModel):
     """Payload for POST /admin/orders/{order_id}/resolve."""
-
+    action: str = Field(
+        ..., 
+        description="Must be 'refund_buyer' or 'pay_rider'"),
     resolution_notes: str = Field(
         ...,
-        min_length=_NOTES_MIN_LENGTH,
-        max_length=_NOTES_MAX_LENGTH,
-        description="Explanation of how the dispute was resolved.",
+        min_length=5,
+        max_length=2000,
     )
 
 

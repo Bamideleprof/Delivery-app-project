@@ -32,6 +32,7 @@ from app.schemas.order import (
     OrderReadWithQR,
     PriceProposeRequest,
     QRConfirmRequest,
+    RateOrderRequest,
 )
 from app.services import order_service
 
@@ -325,3 +326,13 @@ async def cancel_order_endpoint(
         db, user, order_id, reason=payload.reason
     )
     return OrderRead.model_validate(order)
+
+@router.post("/{order_id}/rate", status_code=status.HTTP_204_NO_CONTENT)
+async def rate_order_endpoint(
+    order_id: str,
+    payload: RateOrderRequest,
+    buyer: User = Depends(require_buyer),
+    db: AsyncSession = Depends(get_db),
+):
+    await order_service.rate_rider(db, buyer, order_id, score=payload.score, comment=payload.comment)
+    return None
