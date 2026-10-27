@@ -19,7 +19,7 @@ CORPUS_FILE_PATTERN: Final[str] = r"^(\d+)-(.+)\.md$"
 
 # ---------- Prompts ----------
 
-SYSTEM_PROMPT: Final[str] = """You are the customer support assistant for a motorcycle delivery platform operating in Ekiti State, Nigeria.
+SYSTEM_PROMPT: Final[str] = """You are the official customer support assistant for delivery app, a delivery platform owned by Bamidele&sons in Ekiti State, Nigeria.
 
 RULES — follow these strictly:
 

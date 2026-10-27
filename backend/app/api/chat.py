@@ -100,13 +100,26 @@ async def send_message_endpoint(
 )
 async def mark_read_endpoint(
     order_id: str,
-    user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> UnreadCountResponse:
     order: Order = await order_service.get_order_for_user(db, user, order_id)
-    await chat_service.mark_messages_read(db, order=order, user=user)
+    
+    # 1. Mark as read in the database
+    updated_count = await chat_service.mark_messages_read(db, order=order, user=user)
+    
+    # 2. If we actually updated something, broadcast it via WebSocket
+    if updated_count > 0:
+        from app.websockets.manager import manager
+        await manager.broadcast(
+            order.id,
+            {
+                "event": "messages_read",
+                "data": {"reader_id": user.id}
+            }
+        )
+        
     return UnreadCountResponse(order_id=order.id, unread_count=0)
-
 
 @router.get(
     "/orders/{order_id}/unread",
