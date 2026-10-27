@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { LiveMap } from '@/components/order/LiveMap';
+import { ChatPanel } from '@/components/order/ChatPanel'; // <-- IMPORTED HERE
 import { getOrder, markPickedUp, markInTransit, markArrived, disputeOrder } from '@/api/orders';
 import { extractErrorMessage } from '@/api/client';
 import type { Order } from '@/types/order';
-import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle } from 'lucide-react';
+import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, Hourglass } from 'lucide-react';
 
 export function ActiveDelivery() {
   const { id } = useParams<{ id: string }>();
@@ -100,6 +101,12 @@ export function ActiveDelivery() {
         </div>
       </Card>
 
+      {/* CHAT PANEL ADDED HERE */}
+      <div className="space-y-2 mt-6">
+        <h3 className="font-semibold text-lg">Chat with Customer</h3>
+        <ChatPanel orderId={order.id} />
+      </div>
+
       <div className="flex flex-col gap-3 mt-6">
         {order.status === 'paid' && (
           <Button className="w-full" size="lg" onClick={() => handleAction(markPickedUp, 'Marked as Picked Up')} loading={actionLoading}>
@@ -116,8 +123,10 @@ export function ActiveDelivery() {
             I Have Arrived
           </Button>
         )}
+        
         {order.rider_marked_arrived_at && (
-          <div className="w-full text-center p-4 bg-primary-light text-primary rounded-card font-medium">
+          <div className="w-full flex items-center justify-center gap-2 p-4 bg-primary-light text-primary rounded-card font-medium">
+            <Hourglass className="w-5 h-5 animate-pulse" />
             Waiting for buyer to confirm receipt...
           </div>
         )}

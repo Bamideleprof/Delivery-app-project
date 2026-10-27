@@ -11,6 +11,7 @@ import { getOrder, cancelOrder, disputeOrder, confirmOrder, acceptPrice, payOrde
 import { extractErrorMessage } from '@/api/client';
 import type { Order } from '@/types/order';
 import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, XCircle, CheckCircle2, CreditCard, Star } from 'lucide-react';
+import { ChatPanel } from '@/components/order/ChatPanel';
 
 export function OrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -174,6 +175,11 @@ export function OrderDetail() {
           </div>
         </div>
       </Card>
+
+      <div className="space-y-2 mt-6">
+        <h3 className="font-semibold text-lg">Chat with Customer</h3>
+        <ChatPanel orderId={order.id} />
+      </div>
 
       {canRate && !hasRated && (
         <Card className="text-center py-6 bg-primary-light/30 border-primary/20">

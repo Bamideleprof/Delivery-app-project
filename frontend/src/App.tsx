@@ -14,6 +14,7 @@ import { OrderDetail } from '@/pages/buyer/OrderDetail';
 import { Wallet } from '@/pages/Wallet';
 import { RiderApply } from '@/pages/rider/Apply';
 import { ActiveDelivery } from '@/pages/rider/ActiveDelivery';
+import { Help } from '@/pages/Help';
 
 function App() {
   return (
@@ -26,6 +27,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/help" element={<AppShell><Help /></AppShell>} />
 
         {/* Buyer */}
         <Route path="/buyer" element={<ProtectedRoute role="buyer"><AppShell><BuyerDashboard /></AppShell></ProtectedRoute>} />

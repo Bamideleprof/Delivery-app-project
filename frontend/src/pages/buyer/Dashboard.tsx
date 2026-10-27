@@ -8,7 +8,8 @@ import { getMyOrders } from '@/api/orders';
 import { OrderCard } from '@/components/order/OrderCard';
 import { getRoleLabel } from '@/lib/constants';
 import type { Order } from '@/types/order';
-import { PackagePlus } from 'lucide-react';
+import { PackagePlus, Loader2, Inbox } from 'lucide-react';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 export function BuyerDashboard() {
   const { user, wallet, logout } = useAuth();
@@ -56,10 +57,31 @@ export function BuyerDashboard() {
       <div>
         <h2 className="text-xl font-bold mb-4">Recent Deliveries</h2>
         {loading ? (
-          <p className="text-gray-500">Loading orders...</p>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Card key={i} className="space-y-4">
+                <div className="flex justify-between items-start">
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-24" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                  <Skeleton className="h-6 w-16 rounded-full" />
+                </div>
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-2/3" />
+                </div>
+                <div className="pt-4 border-t border-gray-100 dark:border-zinc-800 flex justify-between">
+                  <Skeleton className="h-5 w-16" />
+                  <Skeleton className="h-5 w-20" />
+                </div>
+              </Card>
+            ))}
+          </div>
         ) : orders.length === 0 ? (
-          <Card className="text-center py-10">
-            <p className="text-gray-500 mb-4">You haven't created any delivery requests yet.</p>
+          <Card className="text-center py-12">
+            <Inbox className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+            <p className="text-gray-500 mb-6 font-medium">You haven't created any delivery requests yet.</p>
             <Link to="/buyer/new-order"><Button>Create your first delivery</Button></Link>
           </Card>
         ) : (

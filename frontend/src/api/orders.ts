@@ -93,3 +93,15 @@ export async function markArrived(id: string): Promise<Order> {
   const res = await apiClient.post<Order>(`/orders/${id}/rider-arrived`, {});
   return res.data;
 }
+
+export async function parseAddressFromImage(file: File): Promise<{ recipient_name: string, recipient_phone: string, dropoff_address: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const res = await apiClient.post('/ai/parse-address', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return res.data;
+}

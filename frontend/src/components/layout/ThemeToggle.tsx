@@ -1,40 +1,38 @@
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { useTheme, type Theme } from '@/context/ThemeContext';
-import { cn } from '@/lib/cn';
+import { Button } from '@/components/ui/Button';
 
-const options: { value: Theme; icon: typeof Sun; label: string }[] = [
-  { value: 'light', icon: Sun, label: 'Light' },
-  { value: 'dark', icon: Moon, label: 'Dark' },
-  { value: 'system', icon: Monitor, label: 'System' },
-];
+const modes: Theme[] = ['light', 'dark', 'system'];
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
 
+  const cycleTheme = () => {
+    const nextIndex = (modes.indexOf(theme) + 1) % modes.length;
+    setTheme(modes[nextIndex]);
+  };
+
+  const getIcon = () => {
+    if (theme === 'light') return <Sun className="w-4 h-4" />;
+    if (theme === 'dark') return <Moon className="w-4 h-4" />;
+    return <Monitor className="w-4 h-4" />;
+  };
+
+  const getLabel = () => {
+    if (theme === 'light') return 'Light Mode';
+    if (theme === 'dark') return 'Dark Mode';
+    return 'System Theme';
+  };
+
   return (
-    <div
-      className="inline-flex gap-1 p-1 bg-gray-100 dark:bg-zinc-900 rounded-lg"
-      role="radiogroup"
-      aria-label="Theme"
+    <Button 
+      variant="ghost" 
+      size="sm" 
+      onClick={cycleTheme} 
+      className="w-9 h-9 p-0 rounded-full bg-gray-100 dark:bg-zinc-800"
+      title={`Current: ${getLabel()}. Click to change.`}
     >
-      {options.map(({ value, icon: Icon, label }) => (
-        <button
-          key={value}
-          onClick={() => setTheme(value)}
-          role="radio"
-          aria-checked={theme === value}
-          aria-label={label}
-          title={label}
-          className={cn(
-            'flex items-center justify-center w-8 h-8 rounded-md transition-colors',
-            theme === value
-              ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-gray-50 shadow-sm'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-50',
-          )}
-        >
-          <Icon className="w-4 h-4" strokeWidth={2} />
-        </button>
-      ))}
-    </div>
+      {getIcon()}
+    </Button>
   );
 }

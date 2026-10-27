@@ -1,0 +1,21 @@
+import { apiClient } from './client';
+
+export interface SupportAskPayload {
+  question: string;
+}
+
+export interface SupportSource {
+  title: string;
+  category: string;
+}
+
+export interface SupportAskResponse {
+  answer: string;
+  escalated: boolean;
+  sources: SupportSource[];
+}
+
+export async function askSupport(payload: SupportAskPayload): Promise<SupportAskResponse> {
+  const res = await apiClient.post<SupportAskResponse>('/support/ask', payload);
+  return res.data;
+}

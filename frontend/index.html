@@ -6,8 +6,18 @@
     <meta name="description" content="On-demand motorcycle delivery in Ekiti State." />
     <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)" />
+     <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
     <title>Delivery App</title>
     <script>
+      <!-- Service Worker Registration -->
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch((err) => {
+            console.log('Service Worker registration failed:', err);
+          });
+        });
+      }
       (function () {
         try {
           var saved = localStorage.getItem('theme') || 'system';

@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useState, useRef, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { toast } from 'sonner';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { createOrder } from '@/api/orders';
+import { createOrder, parseAddressFromImage } from '@/api/orders';
 import { extractErrorMessage } from '@/api/client';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Sparkles, Loader2 } from 'lucide-react';
 
 const schema = z.object({
   pickup_address: z.string().min(5, "Address is too short"),
@@ -24,20 +25,45 @@ type FormValues = z.infer<typeof schema>;
 
 export function CreateOrder() {
   const navigate = useNavigate();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({
+  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { item_size: 'small', proposed_price: '1000' }
   });
 
   const onSubmit = async (data: FormValues) => {
     try {
-      setServerError(null);
       const order = await createOrder(data);
+      toast.success('Order created successfully!');
       navigate(`/buyer/orders/${order.id}`);
     } catch (err) {
-      setServerError(extractErrorMessage(err));
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsScanning(true);
+      toast.loading('Scanning image with AI...', { id: 'scan' });
+      
+      const data = await parseAddressFromImage(file);
+      
+      // Auto-fill the form
+      if (data.recipient_name) setValue('recipient_name', data.recipient_name);
+      if (data.recipient_phone) setValue('recipient_phone', data.recipient_phone);
+      if (data.dropoff_address) setValue('dropoff_address', data.dropoff_address);
+
+      toast.success('Address extracted successfully!', { id: 'scan' });
+    } catch (err) {
+      toast.error('Could not read the image. Please try typing manually.', { id: 'scan' });
+    } finally {
+      setIsScanning(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -48,9 +74,32 @@ export function CreateOrder() {
       </button>
       
       <Card>
-        <h1 className="text-2xl font-bold mb-6">Create Delivery</h1>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="flex justify-between items-start mb-6">
+          <h1 className="text-2xl font-bold">Create Delivery</h1>
           
+          {/* Magic Scanner Button */}
+          <div>
+            <input 
+              type="file" 
+              accept="image/*" 
+              className="hidden" 
+              ref={fileInputRef}
+              onChange={handleImageUpload}
+            />
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isScanning}
+              className="gap-2 text-primary border-primary/30 hover:bg-primary-light"
+            >
+              {isScanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              {isScanning ? 'Scanning...' : 'Scan Chat Image'}
+            </Button>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-4">
             <h2 className="font-semibold text-lg border-b pb-2 dark:border-zinc-800">Route</h2>
             <Input label="Pickup Address" placeholder="Where is the item now?" {...register('pickup_address')} error={errors.pickup_address?.message} />
@@ -81,12 +130,6 @@ export function CreateOrder() {
             <h2 className="font-semibold text-lg border-b pb-2 dark:border-zinc-800">Payment</h2>
             <Input label="Proposed Delivery Fee (₦)" type="number" {...register('proposed_price')} error={errors.proposed_price?.message} />
           </div>
-
-          {serverError && (
-            <div className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-btn p-3">
-              {serverError}
-            </div>
-          )}
 
           <Button type="submit" size="lg" loading={isSubmitting} className="w-full mt-6">
             Create Request

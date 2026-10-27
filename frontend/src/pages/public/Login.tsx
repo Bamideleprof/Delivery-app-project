@@ -9,7 +9,7 @@ import { dashboardForRole } from '@/components/auth/ProtectedRoute';
 import { getRoleLabel } from '@/lib/constants';
 import type { UserRole } from '@/types/user';
 
-type LoginRole = 'buyer' | 'rider';
+type LoginRole = 'buyer' | 'rider' | 'admin';
 
 export function Login() {
   const navigate = useNavigate();
@@ -18,7 +18,7 @@ export function Login() {
 
   const urlRole = searchParams.get('role') as LoginRole | null;
   // If no role is in the URL (e.g., after logout), default to 'buyer'
-  const currentRole = urlRole === 'rider' ? 'rider' : 'buyer';
+  const currentRole = urlRole || 'buyer';
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
