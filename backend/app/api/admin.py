@@ -20,6 +20,7 @@ from app.models.user import User, UserRole
 from app.schemas.rider import RiderProfileRead, RiderRejectRequest
 from app.services import rider_service, admin_service
 from app.schemas.admin_dashboard import AdminAnalyticsResponse, AdminUserResponse
+from app.models.message import Message
 
 from app.schemas.admin import (
     AdminOrderDetail,
@@ -337,3 +338,32 @@ async def toggle_user_ban(
     user.is_active = not user.is_active
     await db.commit()
     return {"status": "success", "is_active": user.is_active}
+
+
+@router.get("/orders/{order_id}/messages")
+async def admin_get_order_messages(
+    order_id: str,
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Fetch the chat history between the Customer and Rider for a specific order.
+    """
+    
+    stmt = (
+        select(Message)
+        .where(Message.order_id == order_id)
+        .order_by(Message.created_at.asc())
+    )
+    result = await db.execute(stmt)
+    messages = result.scalars().all()
+    
+    return [
+        {
+            "id": m.id,
+            "sender_id": m.sender_id,
+            "message_type": m.message_type.value if hasattr(m.message_type, 'value') else str(m.message_type),
+            "content": m.content,
+            "created_at": m.created_at.isoformat()
+        } for m in messages
+    ]
