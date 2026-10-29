@@ -33,5 +33,7 @@ export interface Order {
   delivery_qr_token?: string | null;
   rider_marked_arrived_at?: string | null;
   dispute_reason?: string | null;
+  dispute_resolved_at?: string | null;
+  dispute_resolution_notes?: string | null;
   is_rated: boolean;
 }

@@ -30,7 +30,7 @@ export async function getAllAdminOrders(): Promise<AdminOrderListResponse> {
 }
 
 export async function getAdminDisputes(): Promise<AdminOrderListResponse> {
-  const res = await apiClient.get<AdminOrderListResponse>('/admin/disputes');
+  const res = await apiClient.get<AdminOrderListResponse>('/admin/disputes?include_resolved=true');
   return res.data;
 }
 
@@ -39,5 +39,67 @@ export async function resolveDispute(orderId: string, action: 'refund_buyer' | '
     action, 
     resolution_notes: notes 
   });
+  return res.data;
+}
+
+export interface AdminAnalytics {
+  total_revenue: number;
+  trips_today: number;
+  total_users: number;
+  online_riders: number;
+}
+
+export interface AdminUser {
+  id: string;
+  full_name: string;
+  phone: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export async function getAnalytics(): Promise<AdminAnalytics> {
+  const res = await apiClient.get<AdminAnalytics>('/admin/analytics');
+  return res.data;
+}
+
+export async function getUsers(search: string = ''): Promise<AdminUser[]> {
+  const res = await apiClient.get<AdminUser[]>(`/admin/users?search=${search}`);
+  return res.data;
+}
+
+export async function toggleUserBan(id: string): Promise<void> {
+  await apiClient.patch(`/admin/users/${id}/toggle-ban`);
+}
+
+export interface SupportTicket {
+  id: string;
+  session_id: string;
+  question: string;
+  status: string;
+  created_at: string;
+  role: string;
+}
+
+export async function getSupportTickets(): Promise<SupportTicket[]> {
+  const res = await apiClient.get<SupportTicket[]>('/support/tickets');
+  return res.data;
+}
+
+export async function resolveSupportTicket(id: string): Promise<void> {
+  await apiClient.patch(`/support/tickets/${id}/resolve`);
+}
+
+
+export interface OrderMessage {
+  id: string;
+  sender_id: string;
+  message_type: string;
+  content: string;
+  created_at: string;
+}
+
+export async function getOrderMessages(orderId: string): Promise<OrderMessage[]> {
+  const res = await apiClient.get<OrderMessage[]>(`/admin/orders/${orderId}/messages`);
   return res.data;
 }

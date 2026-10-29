@@ -118,7 +118,7 @@ export function OrderDetail() {
 
   const canCancel = ['requested', 'negotiating', 'agreed'].includes(order.status);
   const canPay = ['negotiating', 'agreed'].includes(order.status);
-  const canDispute = ['paid', 'picked_up', 'in_transit'].includes(order.status);
+  const canDispute = ['paid', 'picked_up', 'in_transit', 'disputed'].includes(order.status);
   const canConfirm = order.status === 'in_transit' && order.rider_marked_arrived_at;
   const canRate = ['delivered', 'completed'].includes(order.status);
 
@@ -236,7 +236,7 @@ export function OrderDetail() {
         )}
         {canDispute && (
           <Button variant="danger" onClick={() => setShowDisputeModal(true)} loading={actionLoading} className="gap-2">
-            <AlertTriangle className="w-4 h-4" /> Report Issue
+            <AlertTriangle className="w-4 h-4" /> {order.status === 'disputed' ? 'Add Info to Dispute' : 'Report Issue'}
           </Button>
         )}
       </div>

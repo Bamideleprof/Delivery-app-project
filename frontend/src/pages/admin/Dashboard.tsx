@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, type SyntheticEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { Card } from '@/components/ui/Card';
@@ -6,49 +6,147 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
-import { getPendingRiders, approveRider, rejectRider, getAllAdminOrders, getAdminDisputes, resolveDispute } from '@/api/admin';
+import { SupportChatModal } from '@/components/admin/SupportChatModal';
+import { 
+  getPendingRiders, approveRider, rejectRider, 
+  getAllAdminOrders, getAdminDisputes, resolveDispute, getOrderMessages,
+  getAnalytics, getUsers, toggleUserBan, getSupportTickets, resolveSupportTicket,
+  type AdminAnalytics, type AdminUser, type SupportTicket, type OrderMessage
+} from '@/api/admin';
 import type { RiderProfile } from '@/types/rider';
 import type { Order } from '@/types/order';
 import { format } from 'date-fns';
-import { Check, X, ShieldAlert, UserCheck, Package } from 'lucide-react';
+import { Check, X, ShieldAlert, UserCheck, Package, BarChart3, Users, Wallet, Ban, Search, MessageSquare } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-type Tab = 'riders' | 'orders' | 'disputes';
+type Tab = 'analytics' | 'riders' | 'orders' | 'disputes' | 'users' | 'support';
 
 export function AdminDashboard() {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>('riders');
+  const [activeTab, setActiveTab] = useState<Tab>('analytics');
   
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [riders, setRiders] = useState<RiderProfile[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [disputes, setDisputes] = useState<Order[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  
   const [loading, setLoading] = useState(true);
 
-  // Modal State
-  const [modalType, setModalType] = useState<'reject_rider' | 'resolve_dispute' | null>(null);
+  // Notification states
+  const [disputeCount, setDisputeCount] = useState(0);
+  const prevDisputeCount = useRef(0);
+  
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [ticketCount, setTicketCount] = useState(0);
+  const prevTicketCount = useRef(0);
+
+  // Modals State
+  const [modalType, setModalType] = useState<'reject_rider' | 'resolve_dispute' | 'ban_user' | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionType, setActionType] = useState<'refund_buyer' | 'pay_rider' | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [banUser, setBanUser] = useState<AdminUser | null>(null);
+  
+  // Chat States
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
+  const [orderChat, setOrderChat] = useState<{ order: Order, messages: OrderMessage[] } | null>(null);
 
-  const loadData = async () => {
+  // Play beep sound
+  const playBeep = () => {
     try {
-      setLoading(true);
-      if (activeTab === 'riders') setRiders(await getPendingRiders());
-      else if (activeTab === 'orders') setOrders((await getAllAdminOrders()).items);
-      else if (activeTab === 'disputes') setDisputes((await getAdminDisputes()).items);
-    } catch (err) { toast.error('Failed to load data'); } 
-    finally { setLoading(false); }
+      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContext) return;
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(800, ctx.currentTime);
+      gain.gain.setValueAtTime(0.1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch (e) {}
   };
 
-  useEffect(() => { loadData(); }, [activeTab]);
+  const loadData = async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      
+      // 1. Dispute Notifications
+      const disputeRes = await getAdminDisputes();
+      const openDisputes = disputeRes.items.filter(d => !d.dispute_resolved_at);
+      const currentDisputeCount = openDisputes.length;
+      
+      if (currentDisputeCount > prevDisputeCount.current && prevDisputeCount.current !== 0) {
+        playBeep();
+        toast.info('🚨 New Dispute Reported!', { duration: 5000 });
+      }
+      prevDisputeCount.current = currentDisputeCount;
+      setDisputeCount(currentDisputeCount);
+
+      // 2. Support Ticket Notifications
+      const pendingTickets = await getSupportTickets();
+      if (pendingTickets.length > prevTicketCount.current && prevTicketCount.current !== 0) {
+        playBeep();
+        toast.info('🚨 New Support Ticket!', { duration: 5000 });
+      }
+      prevTicketCount.current = pendingTickets.length;
+      setTicketCount(pendingTickets.length);
+
+      // 3. Load active tab data
+      if (activeTab === 'analytics') setAnalytics(await getAnalytics());
+      else if (activeTab === 'riders') setRiders(await getPendingRiders());
+      else if (activeTab === 'orders') setOrders((await getAllAdminOrders()).items);
+      else if (activeTab === 'disputes') setDisputes(disputeRes.items);
+      else if (activeTab === 'users') setUsers(await getUsers(searchQuery));
+      else if (activeTab === 'support') setTickets(pendingTickets);
+
+    } catch (err) { 
+      toast.error('Failed to load data'); 
+    } finally { 
+      if (!silent) setLoading(false); 
+    }
+  };
+
+  // Initial load and polling every 30 seconds
+  useEffect(() => {
+    loadData();
+    const interval = setInterval(() => loadData(true), 30000);
+    return () => clearInterval(interval);
+  }, [activeTab]);
+
+  const handleSearchUsers = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    loadData();
+  };
 
   const handleApprove = async (id: string) => {
+    await approveRider(id);
+    toast.success('Rider approved!');
+    loadData();
+  };
+
+  const handleToggleBanClick = (u: AdminUser) => {
+    setBanUser(u);
+    setModalType('ban_user');
+  };
+
+  const handleConfirmBan = async () => {
+    if (!banUser) return;
     try {
-      await approveRider(id);
-      toast.success('Rider approved!');
+      setActionLoading(true);
+      await toggleUserBan(banUser.id);
+      toast.success(`User ${banUser.is_active ? 'banned' : 'unbanned'} successfully`);
+      setModalType(null);
+      setBanUser(null);
       loadData();
-    } catch (err) { toast.error('Failed to approve rider'); }
+    } catch (err) { toast.error('Action failed'); } 
+    finally { setActionLoading(false); }
   };
 
   const handleRejectSubmit = async () => {
@@ -69,7 +167,7 @@ export function AdminDashboard() {
     try {
       setActionLoading(true);
       await resolveDispute(selectedId, actionType, reasonText);
-      toast.success(`Dispute resolved: ${actionType === 'refund_buyer' ? 'Buyer Refunded' : 'Rider Paid'}`);
+      toast.success(`Dispute resolved`);
       setModalType(null);
       setReasonText('');
       loadData();
@@ -87,19 +185,58 @@ export function AdminDashboard() {
         <Button variant="outline" size="sm" onClick={logout}>Log out</Button>
       </div>
 
+      {/* Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 border-b border-gray-200 dark:border-zinc-800">
+        <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} icon={<BarChart3 className="w-4 h-4" />} label="Analytics" />
         <TabButton active={activeTab === 'riders'} onClick={() => setActiveTab('riders')} icon={<UserCheck className="w-4 h-4" />} label="Pending Riders" />
         <TabButton active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} icon={<Package className="w-4 h-4" />} label="All Orders" />
-        <TabButton active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} icon={<ShieldAlert className="w-4 h-4" />} label="Disputes" />
+        <TabButton active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} icon={<ShieldAlert className="w-4 h-4" />} label="Disputes" badge={disputeCount > 0 ? disputeCount : undefined} />
+        <TabButton active={activeTab === 'support'} onClick={() => setActiveTab('support')} icon={<MessageSquare className="w-4 h-4" />} label="Support" badge={ticketCount > 0 ? ticketCount : undefined} />
+        <TabButton active={activeTab === 'users'} onClick={() => setActiveTab('users')} icon={<Users className="w-4 h-4" />} label="Users" />
       </div>
 
       {loading ? (
         <div className="text-center py-10 text-gray-500">Loading...</div>
       ) : (
         <>
+          {/* ANALYTICS TAB */}
+          {activeTab === 'analytics' && analytics && (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <Card className="bg-primary text-white border-0">
+                <div className="flex items-center gap-3 mb-2 opacity-80">
+                  <Wallet className="w-5 h-5" />
+                  <p className="font-medium">Total Revenue</p>
+                </div>
+                <p className="text-4xl font-bold">₦{analytics.total_revenue.toLocaleString()}</p>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3 mb-2 text-gray-500">
+                  <Package className="w-5 h-5" />
+                  <p className="font-medium">Trips Today</p>
+                </div>
+                <p className="text-4xl font-bold">{analytics.trips_today}</p>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3 mb-2 text-gray-500">
+                  <Users className="w-5 h-5" />
+                  <p className="font-medium">Total Users</p>
+                </div>
+                <p className="text-4xl font-bold">{analytics.total_users}</p>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3 mb-2 text-gray-500">
+                  <UserCheck className="w-5 h-5 text-green-500" />
+                  <p className="font-medium">Online Riders</p>
+                </div>
+                <p className="text-4xl font-bold">{analytics.online_riders}</p>
+              </Card>
+            </div>
+          )}
+
+          {/* RIDERS TAB */}
           {activeTab === 'riders' && (
             <div className="grid gap-4 md:grid-cols-2">
-              {riders.length === 0 ? <p className="text-gray-500">No pending rider applications.</p> : riders.map(r => (
+              {riders.length === 0 ? <p className="text-gray-500">No pending applications.</p> : riders.map(r => (
                 <Card key={r.id} className="space-y-4">
                   <div className="flex justify-between">
                     <div>
@@ -109,18 +246,15 @@ export function AdminDashboard() {
                     <Badge color="amber">Pending</Badge>
                   </div>
                   <div className="flex gap-2 pt-2 border-t dark:border-zinc-800">
-                    <Button variant="success" size="sm" className="flex-1" onClick={() => handleApprove(r.id)}>
-                      <Check className="w-4 h-4 mr-1" /> Approve
-                    </Button>
-                    <Button variant="danger" size="sm" className="flex-1" onClick={() => { setSelectedId(r.id); setModalType('reject_rider'); }}>
-                      <X className="w-4 h-4 mr-1" /> Reject
-                    </Button>
+                    <Button variant="success" size="sm" className="flex-1" onClick={() => handleApprove(r.id)}> <Check className="w-4 h-4 mr-1.5" /> Approve</Button>
+                    <Button variant="danger" size="sm" className="flex-1" onClick={() => { setSelectedId(r.id); setModalType('reject_rider'); }}> <X className="w-4 h-4 mr-1.5" /> Reject</Button>
                   </div>
                 </Card>
               ))}
             </div>
           )}
 
+          {/* ORDERS TAB */}
           {activeTab === 'orders' && (
             <div className="space-y-3">
               {orders.map(o => (
@@ -129,40 +263,163 @@ export function AdminDashboard() {
                     <p className="font-bold">{o.order_code}</p>
                     <p className="text-xs text-gray-500">{format(new Date(o.created_at), 'MMM d, h:mm a')}</p>
                   </div>
-                  <div className="text-right">
-                    <OrderStatusBadge status={o.status} />
-                    <p className="font-semibold mt-1">₦{Number(o.proposed_price).toLocaleString()}</p>
+                  <div className="flex items-center gap-4 text-right">
+                    <div>
+                      <OrderStatusBadge status={o.status} />
+                      <p className="font-semibold mt-1">₦{Number(o.proposed_price).toLocaleString()}</p>
+                    </div>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={async (e) => {
+                        e.preventDefault();
+                        try {
+                          // Show a temporary loading state if you want, or just fetch
+                          const msgs = await getOrderMessages(o.id);
+                          setOrderChat({ order: o, messages: msgs });
+                        } catch (err: any) {
+                          console.error("Failed to load order chat:", err);
+                          toast.error("Could not load chat. The order may have no messages.");
+                          // If it fails, still open the modal but with an empty array
+                          setOrderChat({ order: o, messages: [] });
+                         }
+                       }}
+                      >
+                       <MessageSquare className="w-4 h-4 mr-1" /> View Chat
+                    </Button>
                   </div>
                 </Card>
               ))}
             </div>
           )}
 
+          {/* DISPUTES TAB */}
           {activeTab === 'disputes' && (
             <div className="space-y-4">
-              {disputes.length === 0 ? <p className="text-gray-500">No open disputes.</p> : disputes.map(o => (
-                <Card key={o.id} className="border-red-200 dark:border-red-900 space-y-3 shadow-sm">
+              {disputes.length === 0 ? <p className="text-gray-500">No dispute records found.</p> : disputes.map(o => {
+                const isResolved = o.dispute_resolved_at !== null;
+                return (
+                  <Card key={o.id} className={isResolved ? "border-gray-200 dark:border-zinc-800 opacity-75" : "border-red-200 dark:border-red-900 space-y-3"}>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className={`font-bold ${isResolved ? 'text-gray-500' : 'text-red-600'}`}>
+                          {o.order_code}
+                        </p>
+                        <p className="text-sm text-gray-500">{format(new Date(o.created_at), 'MMM d, yyyy • h:mm a')}</p>
+                      </div>
+                      <Badge color={isResolved ? "green" : "red"}>
+                        {isResolved ? 'Resolved' : 'Under Review'}
+                      </Badge>
+                    </div>
+                    
+                    <div className={`p-3 rounded-lg text-sm ${isResolved ? 'bg-gray-50 dark:bg-zinc-900' : 'bg-red-50 dark:bg-red-950/30'}`}>
+                      <p className="font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason Reported:</p>
+                      <p className={isResolved ? 'text-gray-600' : 'text-red-700 dark:text-red-400'}>
+                        {o.dispute_reason || 'No reason provided'}
+                      </p>
+                    </div>
+
+                    {isResolved ? (
+                      <div className="bg-green-50 dark:bg-green-950/20 p-3 rounded-lg text-sm border border-green-100 dark:border-green-900/30">
+                        <p className="font-semibold text-green-800 dark:text-green-300 mb-1">Admin Resolution:</p>
+                        <p className="text-green-700 dark:text-green-400">{o.dispute_resolution_notes}</p>
+                        <p className="text-xs text-green-600 mt-2">Resolved on {format(new Date(o.dispute_resolved_at!), 'MMM d, h:mm a')}</p>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2 mt-3 pt-3 border-t border-red-200 dark:border-red-900/50">
+                        <Button variant="outline" size="sm" className="flex-1 text-red-600 border-red-200 hover:bg-red-50" onClick={() => { setSelectedId(o.id); setActionType('refund_buyer'); setModalType('resolve_dispute'); }}>Refund Buyer</Button>
+                        <Button variant="outline" size="sm" className="flex-1 text-green-600 border-green-200 hover:bg-green-50" onClick={() => { setSelectedId(o.id); setActionType('pay_rider'); setModalType('resolve_dispute'); }}>Pay Rider</Button>
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {/* SUPPORT TAB */}
+          {activeTab === 'support' && (
+            <div className="space-y-4">
+              {tickets.length === 0 ? <p className="text-gray-500">No pending support tickets.</p> : tickets.map(t => (
+                <Card key={t.id} className="border-blue-200 dark:border-blue-900 space-y-3">
                   <div className="flex justify-between items-start">
                     <div>
-                      <p className="font-bold text-red-600">{o.order_code}</p>
-                      <p className="text-sm text-gray-500">{format(new Date(o.created_at), 'MMM d, yyyy • h:mm a')}</p>
+                      <p className="font-bold text-blue-600">AI Escalation</p>
+                      <p className="text-sm text-gray-500">{format(new Date(t.created_at), 'MMM d, yyyy • h:mm a')}</p>
                     </div>
-                    <OrderStatusBadge status={o.status} />
+
+                    {/* Role Badge */}
+                      <div className="flex gap-2">
+                        <Badge color={t.role === 'rider' ? 'green' : 'blue'}>
+                          {t.role.toUpperCase()}
+                        </Badge>
+                    <Badge color="blue">Pending</Badge>
                   </div>
-                  <div className="bg-red-50 dark:bg-red-950/30 p-3 rounded-lg text-sm">
-                    <p className="font-semibold text-red-800 dark:text-red-300 mb-1">Reason Reported:</p>
-                    <p className="text-red-700 dark:text-red-400">{o.dispute_reason}</p>
+
+                 </div>     
+                  <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-lg text-sm">
+                    <p className="font-semibold text-blue-800 dark:text-blue-300 mb-1">User Question:</p>
+                    <p className="text-blue-700 dark:text-blue-400">{t.question}</p>
                   </div>
-                  <div className="flex gap-2 mt-3 pt-3 border-t border-red-200 dark:border-red-900/50">
-                    <Button variant="outline" size="sm" className="flex-1 text-red-600 border-red-200 hover:bg-red-50" onClick={() => { setSelectedId(o.id); setActionType('refund_buyer'); setModalType('resolve_dispute'); }}>
-                      Refund Buyer
+                      
+                  <div className="flex gap-2 mt-3 pt-3 border-t border-blue-200 dark:border-blue-900/50">
+                    <Button variant="primary" size="sm" className="flex-1" onClick={() => setSelectedTicket(t)}>
+                      Open Live Chat
                     </Button>
-                    <Button variant="outline" size="sm" className="flex-1 text-green-600 border-green-200 hover:bg-green-50" onClick={() => { setSelectedId(o.id); setActionType('pay_rider'); setModalType('resolve_dispute'); }}>
-                      Pay Rider
+                    <Button variant="outline" size="sm" className="flex-1 text-green-600 border-green-200 hover:bg-green-50" onClick={async () => {
+                      await resolveSupportTicket(t.id);
+                      loadData();
+                    }}>
+                      Mark as Resolved
                     </Button>
                   </div>
                 </Card>
               ))}
+            </div>
+          )}
+
+          {/* USERS TAB */}
+          {activeTab === 'users' && (
+            <div className="space-y-4">
+              <form onSubmit={handleSearchUsers} className="flex gap-2 max-w-md">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input 
+                    type="text" 
+                    placeholder="Search by name or phone..." 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 text-sm rounded-btn border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 outline-none focus:border-primary"
+                  />
+                </div>
+                <Button type="submit">Search</Button>
+              </form>
+
+              <div className="space-y-3">
+                {users.map(u => (
+                  <Card key={u.id} className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="font-bold">{u.full_name}</p>
+                      <p className="text-sm text-gray-500">{u.phone} • <span className="capitalize">{u.role}</span></p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge color={u.is_active ? "green" : "red"}>
+                        {u.is_active ? 'Active' : 'Banned'}
+                      </Badge>
+                      {u.role !== 'admin' && (
+                        <Button 
+                          variant={u.is_active ? "danger" : "outline"} 
+                          size="sm"
+                          onClick={() => handleToggleBanClick(u)}
+                        >
+                          <Ban className="w-4 h-4 mr-1" />
+                          {u.is_active ? 'Ban' : 'Unban'}
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
             </div>
           )}
         </>
@@ -170,8 +427,7 @@ export function AdminDashboard() {
 
       {/* MODALS */}
       <Modal isOpen={modalType === 'reject_rider'} onClose={() => setModalType(null)} title="Reject Rider">
-        <p className="text-sm text-gray-500 mb-4">Provide a reason for rejecting this application.</p>
-        <textarea value={reasonText} onChange={(e) => setReasonText(e.target.value)} className="w-full px-3.5 py-2.5 rounded-btn border border-gray-300 dark:border-zinc-700 min-h-[80px] resize-none mb-4" placeholder="e.g., Blurry ID photo..." />
+        <textarea value={reasonText} onChange={(e) => setReasonText(e.target.value)} className="w-full px-3.5 py-2.5 rounded-btn border border-gray-300 dark:border-zinc-700 min-h-20 resize-none mb-4" placeholder="Reason for rejection..." />
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={() => setModalType(null)}>Cancel</Button>
           <Button variant="danger" className="flex-1" onClick={handleRejectSubmit} loading={actionLoading} disabled={reasonText.length < 3}>Reject</Button>
@@ -179,21 +435,88 @@ export function AdminDashboard() {
       </Modal>
 
       <Modal isOpen={modalType === 'resolve_dispute'} onClose={() => setModalType(null)} title={`Resolve: ${actionType === 'refund_buyer' ? 'Refund Buyer' : 'Pay Rider'}`}>
-        <p className="text-sm text-gray-500 mb-4">Provide notes explaining your decision (stored for the record).</p>
-        <textarea value={reasonText} onChange={(e) => setReasonText(e.target.value)} className="w-full px-3.5 py-2.5 rounded-btn border border-gray-300 dark:border-zinc-700 min-h-[80px] resize-none mb-4" placeholder="e.g., GPS shows rider was at location..." />
+        <textarea value={reasonText} onChange={(e) => setReasonText(e.target.value)} className="w-full px-3.5 py-2.5 rounded-btn border border-gray-300 dark:border-zinc-700 min-h-20 resize-none mb-4" placeholder="Resolution notes..." />
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={() => setModalType(null)}>Cancel</Button>
-          <Button variant="primary" className="flex-1" onClick={handleResolveSubmit} loading={actionLoading} disabled={reasonText.length < 3}>Submit Decision</Button>
+          <Button variant="primary" className="flex-1" onClick={handleResolveSubmit} loading={actionLoading} disabled={reasonText.length < 3}>Submit</Button>
         </div>
       </Modal>
+
+      <Modal isOpen={modalType === 'ban_user'} onClose={() => setModalType(null)} title={banUser?.is_active ? "Ban User" : "Unban User"}>
+        <p className="text-gray-500 mb-6">Are you sure you want to {banUser?.is_active ? 'ban' : 'unban'} <strong>{banUser?.full_name}</strong>?</p>
+        <div className="flex gap-3">
+          <Button variant="outline" className="flex-1" onClick={() => setModalType(null)}>Cancel</Button>
+          <Button variant={banUser?.is_active ? "danger" : "primary"} className="flex-1" onClick={handleConfirmBan} loading={actionLoading}>Yes, {banUser?.is_active ? 'Ban' : 'Unban'}</Button>
+        </div>
+      </Modal>
+
+         {/* ADMIN ORDER CHAT MONITOR */}
+      <Modal isOpen={!!orderChat} onClose={() => setOrderChat(null)} title="Order Chat History">
+        <div className="h-64 overflow-y-auto bg-gray-50 dark:bg-zinc-900 rounded-lg p-3 space-y-3 mb-4">
+          {orderChat?.messages.length === 0 ? (
+            <p className="text-center text-gray-400 text-sm mt-10">No messages in this order.</p>
+          ) : (
+            orderChat?.messages.map((m) => {
+              // Determine who sent the message
+              const isSystem = m.message_type === 'system';
+              const isCustomer = m.sender_id === orderChat.order.buyer_id;
+              const isRider = m.sender_id === orderChat.order.rider_id;
+
+              if (isSystem) {
+                return (
+                  <div key={m.id} className="flex justify-center">
+                    <span className="text-xs text-gray-500 bg-gray-200 dark:bg-zinc-800 px-3 py-1 rounded-full">
+                      {m.content}
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
+                <div 
+                  key={m.id} 
+                  className={cn(
+                    "flex flex-col max-w-[85%]", 
+                    isCustomer ? "mr-auto items-start" : "ml-auto items-end"
+                  )}
+                >
+                  <span className="text-[10px] font-semibold mb-1 text-gray-500">
+                    {isCustomer ? 'Customer' : isRider ? 'Rider' : 'User'} • {format(new Date(m.created_at), 'h:mm a')}
+                  </span>
+                  
+                  <div 
+                    className={cn(
+                      "px-3 py-2 rounded-xl text-sm shadow-sm",
+                      isCustomer 
+                        ? "bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 rounded-tl-sm" 
+                        : "bg-primary text-white rounded-tr-sm"
+                    )}
+                  >
+                    {m.content}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+        <Button className="w-full" onClick={() => setOrderChat(null)}>Close</Button>
+      </Modal>
+      {/* SUPPORT CHAT MODAL */}
+      <SupportChatModal ticket={selectedTicket} onClose={() => setSelectedTicket(null)} />
+
     </div>
   );
 }
 
-function TabButton({ active, onClick, icon, label }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string }) {
+function TabButton({ active, onClick, icon, label, badge }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string, badge?: number }) {
   return (
-    <button onClick={onClick} className={cn("flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors border-b-2", active ? "border-primary text-primary bg-primary/5" : "border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300")}>
+    <button onClick={onClick} className={cn("flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors border-b-2 whitespace-nowrap", active ? "border-primary text-primary bg-primary/5" : "border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300")}>
       {icon} {label}
+      {badge !== undefined && (
+        <span className="flex items-center justify-center bg-red-500 text-white text-[10px] font-bold h-5 w-5 rounded-full ml-1">
+          {badge}
+        </span>
+      )}
     </button>
   );
 }

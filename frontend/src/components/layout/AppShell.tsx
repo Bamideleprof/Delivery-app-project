@@ -4,7 +4,6 @@ import { Package } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
-import { SupportWidget } from './SupportWidget';
 
 export interface AppShellProps {
   children: ReactNode;
@@ -41,7 +40,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="flex-1">{children}</main>
-      <SupportWidget />
     </div>
   );
 }

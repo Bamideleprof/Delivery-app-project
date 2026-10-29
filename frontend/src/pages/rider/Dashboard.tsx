@@ -35,7 +35,7 @@ export function RiderDashboard() {
         setAvailableOrders(available);
         
         // Split into active vs completed
-        const active = allMyOrders.filter(o => ['negotiating', 'agreed', 'paid', 'picked_up', 'in_transit'].includes(o.status));
+        const active = allMyOrders.filter(o => ['negotiating', 'agreed', 'paid', 'picked_up', 'in_transit', 'disputed'].includes(o.status));
         const past = allMyOrders.filter(o => ['delivered', 'completed', 'cancelled', 'failed'].includes(o.status));
         
         setActiveOrders(active);

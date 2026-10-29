@@ -131,9 +131,9 @@ export function ActiveDelivery() {
           </div>
         )}
         
-        {['paid', 'picked_up', 'in_transit'].includes(order.status) && (
+        {['paid', 'picked_up', 'in_transit', 'disputed'].includes(order.status) && (
           <Button variant="danger" className="w-full mt-2" onClick={() => setShowDisputeModal(true)} loading={actionLoading}>
-            <AlertTriangle className="w-4 h-4 mr-2" /> Report a Problem
+            <AlertTriangle className="w-4 h-4 mr-2" /> {order.status === 'disputed' ? 'Add Info to Dispute' : 'Report a Problem'}
           </Button>
         )}
       </div>

@@ -2,6 +2,9 @@ import { apiClient } from './client';
 
 export interface SupportAskPayload {
   question: string;
+  force_escalation?: boolean;
+  session_id: string;
+  role?: string;
 }
 
 export interface SupportSource {

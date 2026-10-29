@@ -8,6 +8,7 @@ import { extractErrorMessage } from '@/api/client';
 import { dashboardForRole } from '@/components/auth/ProtectedRoute';
 import { getRoleLabel } from '@/lib/constants';
 import type { UserRole } from '@/types/user';
+import { Lock } from 'lucide-react';
 
 type LoginRole = 'buyer' | 'rider' | 'admin';
 
@@ -17,7 +18,6 @@ export function Login() {
   const { login, logout } = useAuth();
 
   const urlRole = searchParams.get('role') as LoginRole | null;
-  // If no role is in the URL (e.g., after logout), default to 'buyer'
   const currentRole = urlRole || 'buyer';
 
   const [phone, setPhone] = useState('');
@@ -50,11 +50,17 @@ export function Login() {
     <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-gray-50 dark:bg-zinc-950">
       <Card className="w-full max-w-md">
         
-        <h1 className="text-2xl font-bold mb-1">
+        <h1 className="text-2xl font-bold mb-1 flex items-center gap-2">
+          {currentRole === 'admin' && <Lock className="w-5 h-5 text-primary" />}
           {getRoleLabel(currentRole)} Login
         </h1>
+        
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-          {currentRole === 'buyer' ? 'Sign in to send deliveries.' : 'Sign in to start earning.'}
+          {currentRole === 'buyer' 
+            ? 'Sign in to send deliveries.' 
+            : currentRole === 'rider' 
+              ? 'Sign in to start earning.' 
+              : 'Secure portal for platform administrators.'}
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -88,22 +94,26 @@ export function Login() {
           </Button>
         </form>
 
-        {/* Text link to switch portals instead of a toggle */}
-        <div className="mt-6 text-center border-t border-gray-100 dark:border-zinc-800 pt-4">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {currentRole === 'buyer' ? 'Are you a rider?' : 'Are you a customer?'}{' '}
-            <Link to={`/login?role=${currentRole === 'buyer' ? 'rider' : 'buyer'}`} className="text-primary font-medium hover:underline">
-              Go to {currentRole === 'buyer' ? 'Rider' : 'Customer'} Login
-            </Link>
-          </p>
-        </div>
+        {/* Hide portal switching and signup links for Admin */}
+        {currentRole !== 'admin' && (
+          <>
+            <div className="mt-6 text-center border-t border-gray-100 dark:border-zinc-800 pt-4">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {currentRole === 'buyer' ? 'Are you a rider?' : 'Are you a customer?'}{' '}
+                <Link to={`/login?role=${currentRole === 'buyer' ? 'rider' : 'buyer'}`} className="text-primary font-medium hover:underline">
+                  Go to {currentRole === 'buyer' ? 'Rider' : 'Customer'} Login
+                </Link>
+              </p>
+            </div>
 
-        <p className="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
-          Don't have an account?{' '}
-          <Link to={`/signup?role=${currentRole}`} className="text-primary font-medium hover:underline">
-            Sign up
-          </Link>
-        </p>
+            <p className="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
+              Don't have an account?{' '}
+              <Link to={`/signup?role=${currentRole}`} className="text-primary font-medium hover:underline">
+                Sign up
+              </Link>
+            </p>
+          </>
+        )}
       </Card>
     </div>
   );
