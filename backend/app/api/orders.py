@@ -302,7 +302,7 @@ async def verify_qr_endpoint(
 async def raise_dispute_endpoint(
     order_id: str,
     payload: OrderDisputeRequest,
-    buyer: Annotated[User, Depends(require_buyer)],
+    buyer: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> OrderRead:
     order: Order = await order_service.raise_dispute(

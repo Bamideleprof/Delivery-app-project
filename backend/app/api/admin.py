@@ -5,19 +5,21 @@ Prefix: /{API_VERSION}/admin
 
 All routes require role=admin.
 """
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status, Query
+from fastapi import APIRouter, Depends, status, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import func, select, or_
 
 from app.models.order import Order, OrderStatus
 from app.api.deps import require_admin
 from app.database import get_db
 from app.models.rider_profile import RiderProfile
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.rider import RiderProfileRead, RiderRejectRequest
 from app.services import rider_service, admin_service
+from app.schemas.admin_dashboard import AdminAnalyticsResponse, AdminUserResponse
 
 from app.schemas.admin import (
     AdminOrderDetail,
@@ -125,6 +127,9 @@ async def admin_list_orders_endpoint(
             platform_fee=str(o.platform_fee) if o.platform_fee is not None else None,
             rider_payout=str(o.rider_payout) if o.rider_payout is not None else None,
             dispute_flagged=o.dispute_flagged,
+            dispute_reason=o.dispute_reason,
+            dispute_resolved_at=o.dispute_resolved_at,
+            dispute_resolution_notes=o.dispute_resolution_notes,
             created_at=o.created_at,
             updated_at=o.updated_at,
         )
@@ -211,7 +216,7 @@ async def admin_get_order_endpoint(
 async def admin_list_disputes_endpoint(
     _admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
-    include_resolved: Annotated[bool, Query()] = False,
+    include_resolved: Annotated[bool, Query()] = True,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AdminOrderListResponse:
@@ -233,6 +238,9 @@ async def admin_list_disputes_endpoint(
             platform_fee=str(o.platform_fee) if o.platform_fee is not None else None,
             rider_payout=str(o.rider_payout) if o.rider_payout is not None else None,
             dispute_flagged=o.dispute_flagged,
+            dispute_reason=o.dispute_reason,
+            dispute_resolved_at=o.dispute_resolved_at,
+            dispute_resolution_notes=o.dispute_resolution_notes,
             created_at=o.created_at,
             updated_at=o.updated_at,
         )
@@ -257,3 +265,75 @@ async def admin_resolve_dispute_endpoint(
         resolution_notes=payload.resolution_notes
     )
     return await admin_get_order_endpoint(order_id=order.id, _admin=_admin, db=db)
+
+
+@router.get("/analytics", response_model=AdminAnalyticsResponse)
+async def get_analytics(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    # 1. Total Revenue (Sum of platform fees for delivered/completed orders)
+    rev_stmt = select(func.sum(Order.platform_fee)).where(
+        Order.status.in_([OrderStatus.DELIVERED, OrderStatus.COMPLETED])
+    )
+    total_revenue = (await db.execute(rev_stmt)).scalar() or 0.0
+
+    # 2. Trips Today
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    trips_stmt = select(func.count()).select_from(Order).where(Order.created_at >= today)
+    trips_today = (await db.execute(trips_stmt)).scalar() or 0
+
+    # 3. Total Users
+    users_stmt = select(func.count()).select_from(User)
+    total_users = (await db.execute(users_stmt)).scalar() or 0
+
+    # 4. Online Riders
+    riders_stmt = select(func.count()).select_from(RiderProfile).where(RiderProfile.is_online == True)
+    online_riders = (await db.execute(riders_stmt)).scalar() or 0
+
+    return AdminAnalyticsResponse(
+        total_revenue=float(total_revenue),
+        trips_today=trips_today,
+        total_users=total_users,
+        online_riders=online_riders
+    )
+
+@router.get("/users", response_model=list[AdminUserResponse])
+async def get_all_users(
+    search: str = "",
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(User).order_by(User.created_at.desc()).limit(100)
+    if search:
+        stmt = stmt.where(
+            or_(
+                User.phone.ilike(f"%{search}%"),
+                User.full_name.ilike(f"%{search}%")
+            )
+        )
+    result = await db.execute(stmt)
+    users = result.scalars().all()
+
+    return [
+        AdminUserResponse(
+            id=u.id, full_name=u.full_name, phone=u.phone,
+            role=u.role.value, is_active=u.is_active, created_at=u.created_at.isoformat()
+        ) for u in users
+    ]
+
+@router.patch("/users/{user_id}/toggle-ban")
+async def toggle_user_ban(
+    user_id: str,
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(404, "User not found")
+    if user.role == UserRole.ADMIN:
+        raise HTTPException(400, "Cannot ban an admin")
+
+    user.is_active = not user.is_active
+    await db.commit()
+    return {"status": "success", "is_active": user.is_active}

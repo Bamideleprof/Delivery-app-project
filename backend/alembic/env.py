@@ -27,10 +27,11 @@ from app.models.reserved_account import ReservedAccount  # noqa: F401
 from app.models.wallet_topup import WalletTopup  # noqa: F401
 from app.models.message import Message  # noqa: F401
 from app.models.rating import Rating  # noqa: F401
-
+from app.models.support_ticket import SupportTicket # noqa
+from app.models.support_message import SupportMessage  # noqa: F401
 
 # Alembic Config object
-config = context.config
+config = context.config 
 
 # Configure Python logging from alembic.ini
 if config.config_file_name is not None:

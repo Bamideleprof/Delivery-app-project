@@ -28,6 +28,8 @@ from app.models.wallet_transaction import (
 )
 from app.models.withdrawal import Withdrawal, WithdrawalStatus
 from app.models.rating import Rating
+from app.models.support_ticket import SupportTicket
+from app.models.support_message import SupportMessage
 
 __all__ = [
     # Models
@@ -52,4 +54,6 @@ __all__ = [
     "BalanceType",
     "WithdrawalStatus",
     "MessageType",
+    "SupportTicket",
+    "SupportMessage",
 ]

@@ -38,6 +38,8 @@ from app.schemas.message import MessageRead
 from app.services import chat_service
 from app.services.auth_service import get_user_by_id
 from app.websockets.manager import manager
+from app.models.support_message import SupportMessage
+from app.models.support_ticket import SupportTicket
 
 logger = logging.getLogger(__name__)
 
@@ -188,3 +190,32 @@ async def _handle_incoming(
         order_id,
         {"event": "message", "data": payload},
     )
+    
+async def support_chat_websocket(websocket: WebSocket, session_id: str) -> None:
+    await websocket.accept()
+    await manager.join(f"support_{session_id}", websocket)
+    
+    try:
+        while True:
+            data = await websocket.receive_json()
+            
+            # Save the message to the database so the Admin doesn't miss it
+            async with AsyncSessionLocal() as db:
+                ticket = (await db.execute(select(SupportTicket).where(SupportTicket.session_id == session_id))).scalar_one_or_none()
+                
+                if ticket:
+                    msg = SupportMessage(
+                        ticket_id=ticket.id,
+                        sender=data.get("sender", "user"),
+                        content=data.get("content", "")
+                    )
+                    db.add(msg)
+                    await db.commit()
+
+            # Broadcast to everyone in the room
+            await manager.broadcast(
+                f"support_{session_id}",
+                {"event": "message", "data": data}
+            )
+    except WebSocketDisconnect:
+        await manager.leave(f"support_{session_id}", websocket)

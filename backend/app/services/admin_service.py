@@ -121,7 +121,7 @@ async def get_order(db: AsyncSession, order_id: str) -> Order:
 async def list_disputes(
     db: AsyncSession,
     *,
-    include_resolved: bool = False,
+    include_resolved: bool = True,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[Order], int]:

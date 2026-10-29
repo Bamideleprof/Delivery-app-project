@@ -52,6 +52,9 @@ class AdminOrderListItem(BaseModel):
     platform_fee: str | None
     rider_payout: str | None
     dispute_flagged: bool
+    dispute_reason: str | None = None
+    dispute_resolved_at: datetime | None = None   
+    dispute_resolution_notes: str | None = None 
     created_at: datetime
     updated_at: datetime
 
@@ -97,7 +100,7 @@ class AdminOrderDetail(BaseModel):
     auto_confirmed: bool
 
     dispute_flagged: bool
-    dispute_reason: str | None
+    dispute_reason: str | None = None
     dispute_raised_at: datetime | None
     dispute_resolved_at: datetime | None
     dispute_resolution_notes: str | None

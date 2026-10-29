@@ -802,37 +802,40 @@ async def raise_dispute(
     *,
     reason: str,
 ) -> Order:
-    """
-    Buyer raises a dispute → status FAILED.
-
-    Reverses the rider's pending credit and refunds the buyer's wallet.
-    Flags the order for admin review.
-    """
+    
     order: Order = await _load_order_for_update(db, order_id)
     
     # Allow both buyer and rider to raise a dispute
     if user.id not in (order.buyer_id, order.rider_id):
         raise OrderNotYoursError("You are not a party to this order.")
 
+    # Allow disputing from active states OR if it's already disputed
     disputable: tuple[OrderStatus, ...] = (
         OrderStatus.PAID,
         OrderStatus.PICKED_UP,
         OrderStatus.IN_TRANSIT,
+        OrderStatus.DISPUTED
     )
     if order.status not in disputable:
         raise InvalidOrderStateError(
             action="dispute", current_status=order.status
         )
         
-    # FREEZE: No money moves here. Admin decides later.
-    order.status = OrderStatus.DISPUTED
-    order.dispute_flagged = True
-    order.dispute_reason = reason
-    order.dispute_raised_at = _now()
+    # Check if this user is appending to an existing dispute
+    if order.status == OrderStatus.DISPUTED:
+        role_label = "RIDER" if user.id == order.rider_id else "CUSTOMER"
+        order.dispute_reason = f"{order.dispute_reason}\n\n[{role_label} ADDED]: {reason}"
+    else:
+    # First person to file the dispute
+        order.status == OrderStatus.DISPUTED
+        order.dispute_flagged = True
+        order.dispute_reason = reason
+        order.dispute_raised_at = _now()
+        
     await db.commit()
     await db.refresh(order)
     
-    await _announce(db, order, actor_id=user.id, content=f"Issue reported: {reason}. The order is under review.")
+    await _announce(db, order, actor_id=user.id, content=f"Update on issue: {reason}. Order remains under review.")
     return order
 
 async def rate_rider(

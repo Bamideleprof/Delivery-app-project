@@ -3,9 +3,10 @@
 ## How do I contact support?
 
 - Website live chat (bottom-right corner)
-- WhatsApp Business number (available in the app profile screen)
+- WhatsApp Business number: 08114647989
 - In-app ticket from any order screen
 - Email: support@yourplatform.ng
+- Gmail: bamideleprof@gmail.com
 
 ## What are your support hours?
 

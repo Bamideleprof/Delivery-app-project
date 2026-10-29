@@ -13,7 +13,8 @@ class SupportAskRequest(BaseModel):
     """Payload for POST /support/ask."""
 
     question: str = Field(..., min_length=3, max_length=_MAX_QUESTION_LENGTH)
-
+    force_escalation: bool = False
+    session_id: str = Field(..., description="Unique ID from the user's browser")
 
 class SupportSource(BaseModel):
     """A knowledge-base section used to generate an answer."""

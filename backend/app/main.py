@@ -25,7 +25,7 @@ from app.api.orders import router as orders_router
 from app.api.wallet import router as wallet_router
 from app.api.webhooks import router as webhooks_router
 from app.api.chat import router as chat_router
-from app.websockets.handlers import order_chat_websocket
+from app.websockets.handlers import order_chat_websocket, support_chat_websocket
 from app.api.support import router as support_router
 from app.api.ai import router as ai_router
 
@@ -161,3 +161,7 @@ async def ws_order_chat(
     WebSocket for order chat. Authenticates via `?token=<JWT>` query param.
     """
     await order_chat_websocket(websocket, order_id, token)
+    
+@app.websocket("/ws/support/{session_id}")
+async def ws_support_chat(websocket: WebSocket, session_id: str) -> None:
+    await support_chat_websocket(websocket, session_id)
