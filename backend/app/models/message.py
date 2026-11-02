@@ -18,7 +18,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
-    text,
+    text
 )
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -87,7 +87,7 @@ class Message(Base):
 
     content: Mapped[str] = mapped_column(Text, nullable=False)
     attachment_url: Mapped[str | None] = mapped_column(
-        String(500), nullable=True
+        Text, nullable=True
     )
 
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

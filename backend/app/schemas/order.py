@@ -63,7 +63,7 @@ class PriceProposeRequest(BaseModel):
 
 class MarkArrivedRequest(BaseModel):
     """Payload for POST /orders/{id}/rider-arrived."""
-    photo_url: str | None = Field(default=None, max_length=_MAX_URL_LENGTH)
+    photo_url: str | None = Field(default=None)
 
 
 class QRConfirmRequest(BaseModel):

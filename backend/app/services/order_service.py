@@ -18,7 +18,8 @@ Refunds (on cancel-after-paid or dispute) reverse both movements.
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Final
-
+from app.schemas.message import MessageRead
+from app.models.message import Message, MessageType
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -126,7 +127,7 @@ async def _announce(
     bubble up — the state change already succeeded; a missing
     announcement should not roll it back.
     """
-    from app.schemas.message import MessageRead
+    
 
     try:
         message = await chat_service.post_system_message(
@@ -563,38 +564,36 @@ async def mark_in_transit(
     )
     return order
 
+# photo of the delivered products will be sent to chat
 
 async def mark_arrived(
     db: AsyncSession,
     rider: User,
     order_id: str,
     *,
-    photo_url: str | None,
+    photo_url: str | None = None,
 ) -> Order:
-    """
-    Rider is at the dropoff. Does NOT change status — the buyer must
-    still confirm (manual) or the rider scans the QR.
-    """
     order: Order = await _load_order_for_update(db, order_id)
     _assert_rider(order, rider)
-    _assert_status(
-        order,
-        OrderStatus.IN_TRANSIT,
-        action="mark arrived",
-    )
+    _assert_status(order, OrderStatus.IN_TRANSIT, action="mark arrived")
+    
     order.rider_marked_arrived_at = _now()
+    
+    # If a photo was provided, save it to the chat as an image message
     if photo_url:
-        order.delivery_photo_url = photo_url
+        msg = Message(
+            order_id=order.id,
+            sender_id=rider.id,
+            message_type=MessageType.IMAGE,
+            content="Delivery Photo",
+            attachment_url=photo_url
+        )
+        db.add(msg)
+
     await db.commit()
     await db.refresh(order)
-    await _announce(
-        db,
-        order,
-        actor_id=rider.id,
-        content="Rider has arrived at the dropoff. Awaiting buyer confirmation.",
-    )
     return order
-    
+
 
 
 # ---------- Delivery confirmation ----------

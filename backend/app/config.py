@@ -91,6 +91,11 @@ class Settings(BaseSettings):
 
     # ---------- Platform Scope ----------
     COVERAGE_STATE: str = "Global"
+    
+        # Cloudinary
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
 
     @field_validator("SECRET_KEY", "QR_SECRET_SALT")
     @classmethod

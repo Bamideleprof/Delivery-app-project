@@ -10,8 +10,9 @@ matches "/available" against "/{order_id}" and treats it as an id.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.services import cloudinary_service
 
 from app.api.deps import (
     get_current_rider,
@@ -23,7 +24,6 @@ from app.models.order import Order
 from app.models.rider_profile import RiderProfile
 from app.models.user import User
 from app.schemas.order import (
-    MarkArrivedRequest,
     OrderAvailableRead,
     OrderCancelRequest,
     OrderCreateRequest,
@@ -247,15 +247,22 @@ async def mark_in_transit_endpoint(
 )
 async def mark_arrived_endpoint(
     order_id: str,
-    payload: MarkArrivedRequest,
     rider_and_profile: Annotated[
         tuple[User, RiderProfile], Depends(get_current_rider)
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
+    file: UploadFile | None = File(default=None),
 ) -> OrderRead:
     rider, _ = rider_and_profile
+    
+    photo_url = None
+    if file:
+        # Upload to Cloudinary
+        image_bytes = await file.read()
+        photo_url = await cloudinary_service.upload_image(image_bytes)
+        
     order: Order = await order_service.mark_arrived(
-        db, rider, order_id, photo_url=payload.photo_url
+        db, rider, order_id,  photo_url=photo_url 
     )
     return OrderRead.model_validate(order)
 

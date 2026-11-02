@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select, or_
+from sqlalchemy.orm import selectinload
 
 from app.models.order import Order, OrderStatus
 from app.api.deps import require_admin
@@ -364,6 +365,34 @@ async def admin_get_order_messages(
             "sender_id": m.sender_id,
             "message_type": m.message_type.value if hasattr(m.message_type, 'value') else str(m.message_type),
             "content": m.content,
+            "attachment_url": m.attachment_url,
             "created_at": m.created_at.isoformat()
         } for m in messages
+    ]
+    
+@router.get("/riders/online")
+async def get_online_riders(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch all online riders with their current GPS location."""
+    from app.models.rider_profile import RiderProfile
+    
+    stmt = (
+        select(RiderProfile)
+        .options(selectinload(RiderProfile.user))
+        .where(RiderProfile.is_online == True)
+        .where(RiderProfile.current_lat.is_not(None))
+    )
+    result = await db.execute(stmt)
+    riders = result.scalars().all()
+    
+    return [
+        {
+            "id": r.id,
+            "name": r.user.full_name,
+            "lat": float(r.current_lat),
+            "lng": float(r.current_lng),
+            "bike": r.bike_plate_number
+        } for r in riders
     ]
