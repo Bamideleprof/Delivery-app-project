@@ -5,7 +5,8 @@ const TOKEN_KEY = 'access_token';
 
 export const apiClient = axios.create({
   baseURL: '/api/v1',
-  headers: { 'Content-Type': 'application/json' },
+  // 🚨 REMOVED the hardcoded 'Content-Type': 'application/json'
+  // Axios will now automatically handle JSON vs FormData
 });
 
 export function getStoredToken(): string | null {
@@ -27,6 +28,12 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  
+  // Safety net: If we are sending FormData, ensure Axios knows to set the boundary
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type']; 
+  }
+  
   return config;
 });
 
@@ -52,14 +59,24 @@ apiClient.interceptors.response.use(
 
 // ---------- Error message extraction ----------
 
-/**
- * Pull a human-readable message from any thrown error.
- * Falls back to a generic message if the shape isn't what we expect.
- */
-export function extractErrorMessage(error: unknown): string {
-  if (axios.isAxiosError<ApiError>(error)) {
-    return error.response?.data?.error?.message ?? 'Something went wrong.';
+export function extractErrorMessage(err: any): string {
+  if (!err) return 'Something went wrong';
+  if (typeof err === 'string') return err;
+
+  // FastAPI Validation Errors (422)
+  if (err.response?.data?.detail) {
+    const detail = err.response.data.detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d: any) => `${d.loc?.slice(-1)[0] || 'field'}: ${d.msg}`)
+        .join(', ');
+    }
+    if (typeof detail === 'string') return detail;
   }
-  if (error instanceof Error) return error.message;
-  return 'Something went wrong.';
+
+  // Standard Axios errors
+  if (err.response?.data?.message) return err.response.data.message;
+  if (err.message) return err.message;
+  
+  return 'An unexpected error occurred';
 }

@@ -60,3 +60,23 @@ body {
 ::-webkit-scrollbar-track { @apply bg-gray-100 dark:bg-zinc-900; }
 ::-webkit-scrollbar-thumb { @apply bg-gray-300 dark:rounded-full dark:bg-zinc-700; }
 ::-webkit-scrollbar-thumb:hover { @apply bg-gray-400 dark:bg-zinc-600; }
+
+
+/* 1. Prevent horizontal scrolling on ANY device */
+html, body {
+  overflow-x: hidden;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* 2. Make sure images never overflow their containers */
+img, video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 3. Safe Area Insets for iPhone Notches and Watches */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}

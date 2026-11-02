@@ -27,7 +27,7 @@ function applyTheme(theme: Theme): 'light' | 'dark' {
   return resolved;
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }): JSX.Element {
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(
     () => (localStorage.getItem(STORAGE_KEY) as Theme) || 'system',
   );

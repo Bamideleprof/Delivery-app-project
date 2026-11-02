@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef, type SyntheticEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
+import L from 'leaflet';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -8,18 +10,18 @@ import { Badge } from '@/components/ui/Badge';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { SupportChatModal } from '@/components/admin/SupportChatModal';
 import { 
-  getPendingRiders, approveRider, rejectRider, 
-  getAllAdminOrders, getAdminDisputes, resolveDispute, getOrderMessages,
+  getPendingRiders, approveRider, rejectRider, getDisputeSummary,
+  getAllAdminOrders, getAdminDisputes, resolveDispute, getOrderMessages, getOnlineRiders,
   getAnalytics, getUsers, toggleUserBan, getSupportTickets, resolveSupportTicket,
-  type AdminAnalytics, type AdminUser, type SupportTicket, type OrderMessage
+  type AdminAnalytics, type AdminUser, type SupportTicket, type OrderMessage, type OnlineRider
 } from '@/api/admin';
 import type { RiderProfile } from '@/types/rider';
 import type { Order } from '@/types/order';
 import { format } from 'date-fns';
-import { Check, X, ShieldAlert, UserCheck, Package, BarChart3, Users, Wallet, Ban, Search, MessageSquare } from 'lucide-react';
+import { Check, X, ShieldAlert, UserCheck, Package, BarChart3, Users, Wallet, Ban, Search, MessageSquare, MapPin, Sparkles, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-type Tab = 'analytics' | 'riders' | 'orders' | 'disputes' | 'users' | 'support';
+type Tab = 'analytics' | 'riders' | 'orders' | 'disputes' | 'users' | 'support' | 'map';
 
 export function AdminDashboard() {
   const { user, logout } = useAuth();
@@ -34,9 +36,19 @@ export function AdminDashboard() {
   
   const [loading, setLoading] = useState(true);
 
+  // AI Summary State
+  const [summaries, setSummaries] = useState<Record<string, string>>({});
+  const [summarizingId, setSummarizingId] = useState<string | null>(null);
+
+  // Live Map state
+  const [onlineRiders, setOnlineRiders] = useState<OnlineRider[]>([]);
+
   // Notification states
   const [disputeCount, setDisputeCount] = useState(0);
   const prevDisputeCount = useRef(0);
+  
+  const [newOrderCount, setNewOrderCount] = useState(0);
+  const prevOrderCount = useRef(0);
   
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [ticketCount, setTicketCount] = useState(0);
@@ -72,7 +84,8 @@ export function AdminDashboard() {
       osc.stop(ctx.currentTime + 0.3);
     } catch (e) {}
   };
-
+   
+  // Data Notifications
   const loadData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
@@ -98,14 +111,24 @@ export function AdminDashboard() {
       prevTicketCount.current = pendingTickets.length;
       setTicketCount(pendingTickets.length);
 
-      // 3. Load active tab data
+      // 3. Order Notifications (Counts NEW unseen orders)
+      const ordersRes = await getAllAdminOrders();
+      if (ordersRes.total > prevOrderCount.current && prevOrderCount.current !== 0) {
+        const diff = ordersRes.total - prevOrderCount.current;
+        setNewOrderCount(prev => prev + diff);
+        playBeep();
+        toast.info(`🚨 ${diff} New Delivery Order(s) Received!`, { duration: 5000 });
+      }
+      prevOrderCount.current = ordersRes.total;
+
+      // 4. Load active tab data
       if (activeTab === 'analytics') setAnalytics(await getAnalytics());
       else if (activeTab === 'riders') setRiders(await getPendingRiders());
-      else if (activeTab === 'orders') setOrders((await getAllAdminOrders()).items);
+      else if (activeTab === 'orders') setOrders(ordersRes.items);
       else if (activeTab === 'disputes') setDisputes(disputeRes.items);
       else if (activeTab === 'users') setUsers(await getUsers(searchQuery));
       else if (activeTab === 'support') setTickets(pendingTickets);
-
+      else if (activeTab === 'map') setOnlineRiders(await getOnlineRiders());
     } catch (err) { 
       toast.error('Failed to load data'); 
     } finally { 
@@ -174,6 +197,27 @@ export function AdminDashboard() {
     } catch (err) { toast.error('Failed to resolve dispute'); } 
     finally { setActionLoading(false); }
   };
+  
+   // AI Summary State
+  const handleSummarize = async (orderId: string) => {
+    try {
+      setSummarizingId(orderId);
+      const res = await getDisputeSummary(orderId);
+      setSummaries(prev => ({ ...prev, [orderId]: res.summary }));
+    } catch (err) {
+      toast.error("Failed to generate AI summary.");
+    } finally {
+      setSummarizingId(null);
+    }
+  };
+
+  // Custom Leaflet Icon for Riders
+  const riderIcon = L.divIcon({
+    className: 'bg-transparent',
+    html: `<div class="w-6 h-6 bg-primary rounded-full border-4 border-white shadow-lg animate-pulse"></div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
@@ -189,10 +233,26 @@ export function AdminDashboard() {
       <div className="flex gap-2 overflow-x-auto pb-2 border-b border-gray-200 dark:border-zinc-800">
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} icon={<BarChart3 className="w-4 h-4" />} label="Analytics" />
         <TabButton active={activeTab === 'riders'} onClick={() => setActiveTab('riders')} icon={<UserCheck className="w-4 h-4" />} label="Pending Riders" />
-        <TabButton active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} icon={<Package className="w-4 h-4" />} label="All Orders" />
-        <TabButton active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} icon={<ShieldAlert className="w-4 h-4" />} label="Disputes" badge={disputeCount > 0 ? disputeCount : undefined} />
+        
+        <TabButton 
+          active={activeTab === 'orders'} 
+          onClick={() => { setActiveTab('orders'); setNewOrderCount(0); }} 
+          icon={<Package className="w-4 h-4" />} 
+          label="All Orders" 
+          badge={newOrderCount > 0 ? newOrderCount : undefined} 
+        />
+
+        <TabButton 
+          active={activeTab === 'disputes'} 
+          onClick={() => setActiveTab('disputes')} 
+          icon={<ShieldAlert className="w-4 h-4" />} 
+          label="Disputes" 
+          badge={disputeCount > 0 ? disputeCount : undefined} 
+        />
+
         <TabButton active={activeTab === 'support'} onClick={() => setActiveTab('support')} icon={<MessageSquare className="w-4 h-4" />} label="Support" badge={ticketCount > 0 ? ticketCount : undefined} />
         <TabButton active={activeTab === 'users'} onClick={() => setActiveTab('users')} icon={<Users className="w-4 h-4" />} label="Users" />
+        <TabButton active={activeTab === 'map'} onClick={() => setActiveTab('map')} icon={<MapPin className="w-4 h-4" />} label="Live Map" />
       </div>
 
       {loading ? (
@@ -274,18 +334,16 @@ export function AdminDashboard() {
                       onClick={async (e) => {
                         e.preventDefault();
                         try {
-                          // Show a temporary loading state if you want, or just fetch
                           const msgs = await getOrderMessages(o.id);
                           setOrderChat({ order: o, messages: msgs });
                         } catch (err: any) {
                           console.error("Failed to load order chat:", err);
                           toast.error("Could not load chat. The order may have no messages.");
-                          // If it fails, still open the modal but with an empty array
                           setOrderChat({ order: o, messages: [] });
-                         }
-                       }}
-                      >
-                       <MessageSquare className="w-4 h-4 mr-1" /> View Chat
+                        }
+                      }}
+                    >
+                      <MessageSquare className="w-4 h-4 mr-1" /> View Chat
                     </Button>
                   </div>
                 </Card>
@@ -312,12 +370,43 @@ export function AdminDashboard() {
                       </Badge>
                     </div>
                     
+                    {/* SINGLE REASON BLOCK */}
                     <div className={`p-3 rounded-lg text-sm ${isResolved ? 'bg-gray-50 dark:bg-zinc-900' : 'bg-red-50 dark:bg-red-950/30'}`}>
                       <p className="font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason Reported:</p>
                       <p className={isResolved ? 'text-gray-600' : 'text-red-700 dark:text-red-400'}>
                         {o.dispute_reason || 'No reason provided'}
                       </p>
                     </div>
+
+                    {/* AI SUMMARIZER UI */}
+                    {!isResolved && (
+                      <div className="mt-2">
+                        {!summaries[o.id] ? (
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => handleSummarize(o.id)}
+                            disabled={summarizingId === o.id}
+                            className="w-full text-purple-600 border-purple-200 hover:bg-purple-50"
+                          >
+                            {summarizingId === o.id ? (
+                              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Analyzing Chat...</>
+                            ) : (
+                              <><Sparkles className="w-4 h-4 mr-2" /> Summarize Dispute with AI</>
+                            )}
+                          </Button>
+                        ) : (
+                          <div className="bg-purple-50 dark:bg-purple-950/20 p-3 rounded-lg text-sm border border-purple-100 dark:border-purple-900/30">
+                            <p className="font-semibold text-purple-800 dark:text-purple-300 mb-1 flex items-center gap-1">
+                              <Sparkles className="w-3 h-3" /> AI Summary
+                            </p>
+                            <div className="text-purple-700 dark:text-purple-400 whitespace-pre-wrap">
+                              {summaries[o.id]}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {isResolved ? (
                       <div className="bg-green-50 dark:bg-green-950/20 p-3 rounded-lg text-sm border border-green-100 dark:border-green-900/30">
@@ -347,16 +436,14 @@ export function AdminDashboard() {
                       <p className="font-bold text-blue-600">AI Escalation</p>
                       <p className="text-sm text-gray-500">{format(new Date(t.created_at), 'MMM d, yyyy • h:mm a')}</p>
                     </div>
-
-                    {/* Role Badge */}
-                      <div className="flex gap-2">
-                        <Badge color={t.role === 'rider' ? 'green' : 'blue'}>
-                          {t.role.toUpperCase()}
-                        </Badge>
-                    <Badge color="blue">Pending</Badge>
+                    <div className="flex gap-2">
+                      <Badge color={t.role === 'rider' ? 'green' : 'blue'}>
+                        {t.role.toUpperCase()}
+                      </Badge>
+                      <Badge color="blue">Pending</Badge>
+                    </div>
                   </div>
-
-                 </div>     
+                      
                   <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-lg text-sm">
                     <p className="font-semibold text-blue-800 dark:text-blue-300 mb-1">User Question:</p>
                     <p className="text-blue-700 dark:text-blue-400">{t.question}</p>
@@ -422,6 +509,33 @@ export function AdminDashboard() {
               </div>
             </div>
           )}
+
+          {/* LIVE MAP TAB */}
+          {activeTab === 'map' && (
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <h2 className="text-lg font-bold">Online Riders ({onlineRiders.length})</h2>
+                <Button size="sm" onClick={() => loadData()} variant="outline">Refresh Map</Button>
+              </div>
+              
+              <div className="h-150 w-full rounded-card overflow-hidden border border-gray-200 dark:border-zinc-800 shadow-sm relative z-0">
+                <MapContainer 
+                  center={onlineRiders.length > 0 ? [onlineRiders[0].lat, onlineRiders[0].lng] : [9.0820, 8.6753]} 
+                  zoom={onlineRiders.length > 0 ? 12 : 6} 
+                  style={{ height: '100%', width: '100%' }}
+                >
+                  <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                  {onlineRiders.map(rider => (
+                    <Marker key={rider.id} position={[rider.lat, rider.lng]} icon={riderIcon}>
+                      <Popup>
+                        <RiderMapPopup rider={rider} />
+                      </Popup>
+                    </Marker>
+                  ))}
+                </MapContainer>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -450,18 +564,17 @@ export function AdminDashboard() {
         </div>
       </Modal>
 
-         {/* ADMIN ORDER CHAT MONITOR */}
+      {/* ADMIN ORDER CHAT MONITOR */}
       <Modal isOpen={!!orderChat} onClose={() => setOrderChat(null)} title="Order Chat History">
         <div className="h-64 overflow-y-auto bg-gray-50 dark:bg-zinc-900 rounded-lg p-3 space-y-3 mb-4">
           {orderChat?.messages.length === 0 ? (
             <p className="text-center text-gray-400 text-sm mt-10">No messages in this order.</p>
           ) : (
             orderChat?.messages.map((m) => {
-              // Determine who sent the message
               const isSystem = m.message_type === 'system';
               const isCustomer = m.sender_id === orderChat.order.buyer_id;
               const isRider = m.sender_id === orderChat.order.rider_id;
-
+              
               if (isSystem) {
                 return (
                   <div key={m.id} className="flex justify-center">
@@ -472,26 +585,29 @@ export function AdminDashboard() {
                 );
               }
 
+              if (m.message_type === 'image') {
+                return (
+                  <div key={m.id} className="flex flex-col mr-auto items-start max-w-[85%]">
+                    <span className="text-[10px] font-semibold mb-1 text-gray-500">
+                      {isCustomer ? 'Customer' : isRider ? 'Rider' : 'User'} • {format(new Date(m.created_at), 'h:mm a')}
+                    </span>
+                    <a href={m.attachment_url || ''} target="_blank" rel="noreferrer">
+                      <img 
+                        src={m.attachment_url || ''} 
+                        alt="Delivery proof" 
+                        className="rounded-xl max-w-50 h-auto shadow-sm border border-gray-200 hover:opacity-90 cursor-pointer" 
+                      />
+                    </a>
+                  </div>
+                );
+              }
+
               return (
-                <div 
-                  key={m.id} 
-                  className={cn(
-                    "flex flex-col max-w-[85%]", 
-                    isCustomer ? "mr-auto items-start" : "ml-auto items-end"
-                  )}
-                >
+                <div key={m.id} className={cn("flex flex-col max-w-[85%]", isCustomer ? "mr-auto items-start" : "ml-auto items-end")}>
                   <span className="text-[10px] font-semibold mb-1 text-gray-500">
                     {isCustomer ? 'Customer' : isRider ? 'Rider' : 'User'} • {format(new Date(m.created_at), 'h:mm a')}
                   </span>
-                  
-                  <div 
-                    className={cn(
-                      "px-3 py-2 rounded-xl text-sm shadow-sm",
-                      isCustomer 
-                        ? "bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 rounded-tl-sm" 
-                        : "bg-primary text-white rounded-tr-sm"
-                    )}
-                  >
+                  <div className={cn("px-3 py-2 rounded-xl text-sm shadow-sm", isCustomer ? "bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 rounded-tl-sm" : "bg-primary text-white rounded-tr-sm")}>
                     {m.content}
                   </div>
                 </div>
@@ -501,9 +617,9 @@ export function AdminDashboard() {
         </div>
         <Button className="w-full" onClick={() => setOrderChat(null)}>Close</Button>
       </Modal>
+
       {/* SUPPORT CHAT MODAL */}
       <SupportChatModal ticket={selectedTicket} onClose={() => setSelectedTicket(null)} />
-
     </div>
   );
 }
@@ -518,5 +634,35 @@ function TabButton({ active, onClick, icon, label, badge }: { active: boolean, o
         </span>
       )}
     </button>
+  );
+}
+
+function RiderMapPopup({ rider }: { rider: OnlineRider }) {
+  const [address, setAddress] = useState<string>('Loading address...');
+
+  useEffect(() => {
+    // Fetch the address from OpenStreetMap (Free, no API key needed)
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${rider.lat}&lon=${rider.lng}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.display_name) {
+          // Shorten the address so it fits in the popup
+          const shortAddress = data.display_name.split(',').slice(0, 3).join(',');
+          setAddress(shortAddress);
+        } else {
+          setAddress('Address not found');
+        }
+      })
+      .catch(() => setAddress('Could not load address'));
+  }, [rider.lat, rider.lng]);
+
+  return (
+    <div className="text-center min-w-50">
+      <p className="font-bold text-gray-900">{rider.name}</p>
+      <p className="text-xs text-gray-500 mb-1">Bike: {rider.bike}</p>
+      <div className="bg-gray-50 p-2 rounded text-xs text-primary font-medium mt-1">
+        📍 {address}
+      </div>
+    </div>
   );
 }

@@ -27,7 +27,6 @@ export function OrderDetail() {
   const [showCancelModal, setShowCancelModal] = useState(false);
 
   const [rating, setRating] = useState(0);
-  const [hoverRating, setHoverRating] = useState(0);
   const [hasRated, setHasRated] = useState(false);
   const [isSubmittingRating, setIsSubmittingRating] = useState(false);
 
@@ -180,7 +179,7 @@ export function OrderDetail() {
         <h3 className="font-semibold text-lg">Chat with Customer</h3>
         <ChatPanel orderId={order.id} />
       </div>
-
+      {/* Star rating */}
       {canRate && !hasRated && (
         <Card className="text-center py-6 bg-primary-light/30 border-primary/20">
           <h3 className="font-bold text-lg mb-1">How was your delivery?</h3>
@@ -189,14 +188,19 @@ export function OrderDetail() {
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
-                onClick={() => setRating(star)}
-                onMouseEnter={() => setHoverRating(star)}
-                onMouseLeave={() => setHoverRating(0)}
+                onClick={() => {
+                  // If clicking the already selected star, unselect it (set to 0)
+                  if (rating === star) {
+                    setRating(0);
+                  } else {
+                    setRating(star);
+                  }
+                }}
                 className="p-1 transition-transform hover:scale-110"
-              >
+               >
                 <Star 
                   className={`w-10 h-10 ${
-                    star <= (hoverRating || rating) 
+                    star <= (rating) 
                       ? 'fill-primary text-primary' 
                       : 'text-gray-300 dark:text-zinc-600'
                   }`} 
@@ -257,7 +261,7 @@ export function OrderDetail() {
           value={disputeReason} 
           onChange={(e) => setDisputeReason(e.target.value)} 
           placeholder="e.g., Rider never arrived..." 
-          className="w-full px-3.5 py-2.5 rounded-btn bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 min-h-[100px] resize-none mb-6" 
+          className="w-full px-3.5 py-2.5 rounded-btn bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 min-h-25 resize-none mb-6" 
         />
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={() => setShowDisputeModal(false)}>Cancel</Button>

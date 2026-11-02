@@ -223,7 +223,8 @@ export function RiderDashboard() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {completedOrders.map(order => (
-              <Card key={order.id} className="p-4 bg-gray-50 dark:bg-zinc-900/50">
+            <Link to={`/rider/orders/${order.id}`} key={order.id}>
+              <Card className="p-4 bg-gray-50 dark:bg-zinc-900/50 hover:shadow-md transition-shadow cursor-pointer">
                 <div className="flex justify-between items-start mb-2">
                   <div>
                     <p className="font-bold">{order.order_code}</p>
@@ -235,11 +236,11 @@ export function RiderDashboard() {
                   ₦{Number(order.agreed_price || order.proposed_price).toLocaleString()}
                 </p>
               </Card>
+             </Link>
             ))}
           </div>
         )}
       </div>
-
     </div>
   );
 }

@@ -1,37 +1,26 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Package } from 'lucide-react';
+import { Package, Home, Wallet, MessageSquare } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 
-export interface AppShellProps {
-  children: ReactNode;
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+
+  // Determine base route based on role
+  const dashboardPath = user?.role === 'rider' ? '/rider' : user?.role === 'admin' ? '/admin' : '/buyer';
 
   return (
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md border-b border-gray-200 dark:border-zinc-800">
         <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
-          <Link
-            to={user?.role === 'rider' ? '/rider' : user?.role === 'admin' ? '/admin' : '/buyer'}
-            className="flex items-center gap-2 font-bold text-lg">
+          <Link to={dashboardPath} className="flex items-center gap-2 font-bold text-lg">
             <span className="inline-flex items-center justify-center w-9 h-9 bg-primary text-white rounded-lg shadow-sm">
               <Package className="w-5 h-5" strokeWidth={2.5} />
             </span>
             <span className="hidden sm:inline">Delivery App</span>
           </Link>
-
-          {user?.role === 'buyer' && (
-            <nav className="hidden md:flex items-center gap-1">
-              <NavItem to="/buyer">Dashboard</NavItem>
-              <NavItem to="/wallet">Wallet</NavItem>
-            </nav>
-          )}
-
 
           <div className="flex items-center gap-3">
             <ThemeToggle />
@@ -39,15 +28,54 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1">{children}</main>
+      {/* Main Content (pb-16 adds space for the bottom nav on mobile) */}
+      <main className="flex-1 pb-16 md:pb-0">{children}</main>
+
+      {/* MOBILE BOTTOM NAVIGATION - Optimized for all screens */}
+      {user?.role !== 'admin' && (
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-zinc-950 border-t border-gray-200 dark:border-zinc-800 flex justify-around items-center h-14 sm:h-16 pb-safe">
+          <MobileNavItem to={dashboardPath} icon={<Home />} label="Home" exact />
+          
+          {user?.role === 'buyer' && (
+            <MobileNavItem to="/wallet" icon={<Wallet />} label="Wallet" />
+          )}
+          
+          {user?.role === 'rider' && (
+            <MobileNavItem to="/rider/wallet" icon={<Wallet />} label="Wallet" />
+          )}
+          
+          <MobileNavItem to="/support" icon={<MessageSquare />} label="Support" />
+        </nav>
+      )}
     </div>
   );
 }
 
-function NavItem({ to, children }: { to: string; children: ReactNode }) {
+function MobileNavItem({ 
+  to, 
+  icon, 
+  label, 
+  exact 
+}: { 
+  to: string; 
+  icon: React.ReactNode; 
+  label: string; 
+  exact?: boolean; 
+}) {
   return (
-    <NavLink to={to} className={({ isActive }) => cn("px-3 py-2 text-sm font-medium rounded-md transition-colors", isActive ? "text-primary bg-primary-light dark:bg-orange-950" : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-zinc-800")}>
-      {children}
+    <NavLink
+      to={to}
+      end={exact}
+      className={({ isActive }) =>
+        cn(
+          "flex flex-col items-center justify-center w-full h-full space-y-0.5 sm:space-y-1 text-[10px] sm:text-xs font-medium transition-colors",
+          isActive ? "text-primary" : "text-gray-500 hover:text-gray-900 dark:hover:text-gray-300"
+        )
+      }
+    >
+      <div className="w-4 h-4 sm:w-5 sm:h-5">{icon}</div>
+      {/* Hide text completely on ultra-small watches, show on mobile */}
+      <span className="hidden min-[320px]:block">{label}</span>
     </NavLink>
   );
 }

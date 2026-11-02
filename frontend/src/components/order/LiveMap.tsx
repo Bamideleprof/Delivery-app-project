@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { apiClient } from '@/api/client';
 import { Navigation, Clock } from 'lucide-react';
+
 
 // Fix for missing default Leaflet marker icons in Vite
 const customIcon = L.divIcon({
@@ -17,6 +18,16 @@ interface LiveMapProps {
   isRider: boolean;
   initialLat?: number;
   initialLng?: number;
+}
+
+function ResizeHandler() {
+  const map = useMap();
+  useEffect(() => {
+    // Recalculate map size after the container mounts and lays out
+    const timer = setTimeout(() => map.invalidateSize(), 100);
+    return () => clearTimeout(timer);
+  }, [map]);
+  return null;
 }
 
 export function LiveMap({ orderId, isRider, initialLat = 7.6211, initialLng = 5.2214 }: LiveMapProps) {
@@ -82,7 +93,8 @@ export function LiveMap({ orderId, isRider, initialLat = 7.6211, initialLng = 5.
 
   return (
     <div className="h-64 md:h-80 w-full rounded-card overflow-hidden border border-gray-200 dark:border-zinc-800 z-0 relative shadow-sm">
-      <MapContainer center={position} zoom={15} scrollWheelZoom={false} style={{ height: '100%', width: '100%' }}>
+      <MapContainer center={position} zoom={15} scrollWheelZoom={false} style={{ height: '400px', width: '100%' }}>
+        <ResizeHandler />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -91,7 +103,7 @@ export function LiveMap({ orderId, isRider, initialLat = 7.6211, initialLng = 5.
           
           {/* Custom Styled Popup */}
           <Popup className="custom-popup">
-            <div className="p-1 min-w-[180px]">
+            <div className="p-1 min-w-45">
               <h3 className="font-bold text-gray-900 flex items-center gap-1.5 mb-2 border-b pb-1.5">
                 <Navigation className="w-4 h-4 text-primary" />
                 {isRider ? 'Your Location' : 'Rider Location'}

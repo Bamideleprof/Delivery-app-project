@@ -20,6 +20,16 @@ export function Help() {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // ← ADDED: stable per-conversation session id, persisted across reloads
+  const [sessionId] = useState<string>(() => {
+    let id = localStorage.getItem('support_session_id');
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem('support_session_id', id);
+    }
+    return id;
+  });
+
   // Auto-scroll to bottom
   useEffect(() => {
     if (scrollRef.current) {
@@ -37,7 +47,7 @@ export function Help() {
     setLoading(true);
 
     try {
-      const res = await askSupport({ question: userMessage });
+      const res = await askSupport({ question: userMessage, session_id: sessionId });
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', content: res.answer, sources: res.sources }
@@ -70,13 +80,13 @@ export function Help() {
               <div className={cn("w-8 h-8 rounded-full flex items-center justify-center shrink-0", msg.role === 'user' ? "bg-primary text-white" : "bg-gray-100 text-primary")}>
                 {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
               </div>
-              
+
               {/* Message Bubble */}
               <div className="space-y-2">
                 <div className={cn("px-4 py-3 rounded-2xl text-sm", msg.role === 'user' ? "bg-primary text-white rounded-tr-sm" : "bg-gray-100 dark:bg-zinc-800 text-gray-900 dark:text-gray-50 rounded-tl-sm")}>
                   {msg.content}
                 </div>
-                
+
                 {/* Sources (Only for AI answers) */}
                 {msg.sources && msg.sources.length > 0 && (
                   <div className="flex flex-wrap gap-2 text-xs">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { getChatHistory, markMessagesRead } from '@/api/chat';
 import type { Message } from '@/types/message';
@@ -103,7 +103,8 @@ export function ChatPanel({ orderId }: { orderId: string }) {
     return () => ws.close();
   }, [orderId, user]);
 
-  const sendMessage = (e: React.FormEvent) => {
+  // FIXED: Changed React.FormEvent to SyntheticEvent<HTMLFormElement>
+  const sendMessage = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!newMessage.trim() || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
 
@@ -115,7 +116,7 @@ export function ChatPanel({ orderId }: { orderId: string }) {
   };
 
   return (
-    <div className="flex flex-col h-[400px] border border-gray-200 dark:border-zinc-800 rounded-card overflow-hidden bg-white dark:bg-zinc-950">
+    <div className="flex flex-col h-100 border border-gray-200 dark:border-zinc-800 rounded-card overflow-hidden bg-white dark:bg-zinc-950">
       {/* Header */}
       <div className="px-4 py-3 border-b border-gray-100 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-900 flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2">
@@ -141,6 +142,22 @@ export function ChatPanel({ orderId }: { orderId: string }) {
                   <span className="text-xs text-gray-500 bg-gray-100 dark:bg-zinc-800 px-3 py-1.5 rounded-full">
                     {msg.content}
                   </span>
+                </div>
+              );
+            }
+
+            if (msg.message_type === 'image') {
+              return (
+                <div key={msg.id} className={cn("flex flex-col max-w-[80%]", isMe ? "ml-auto items-end" : "mr-auto items-start")}>
+                  {/* Wrapping in <a> makes it clickable to open full screen */}
+                  <a href={msg.attachment_url || ''} target="_blank" rel="noreferrer">
+                    <img 
+                      src={msg.attachment_url || ''} 
+                      alt="Delivery proof" 
+                      className="rounded-xl max-w-full h-auto shadow-sm border border-gray-200 hover:opacity-90 transition-opacity cursor-pointer"
+                    />
+                  </a>
+                  <span className="text-[10px] text-gray-400 mt-1">{format(new Date(msg.created_at), 'h:mm a')}</span>
                 </div>
               );
             }

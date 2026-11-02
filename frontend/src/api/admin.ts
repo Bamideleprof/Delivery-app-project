@@ -97,9 +97,29 @@ export interface OrderMessage {
   message_type: string;
   content: string;
   created_at: string;
+  attachment_url: string | null;
 }
 
 export async function getOrderMessages(orderId: string): Promise<OrderMessage[]> {
   const res = await apiClient.get<OrderMessage[]>(`/admin/orders/${orderId}/messages`);
+  return res.data;
+}
+
+export interface OnlineRider {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  bike: string;
+}
+
+export async function getOnlineRiders(): Promise<OnlineRider[]> {
+  const res = await apiClient.get<OnlineRider[]>('/admin/riders/online');
+  return res.data;
+}
+
+// summary chats for admin 
+export async function getDisputeSummary(orderId: string): Promise<{ summary: string }> {
+  const res = await apiClient.post<{ summary: string }>(`/ai/summarize-dispute/${orderId}`);
   return res.data;
 }

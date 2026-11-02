@@ -1,4 +1,4 @@
-import { useState, useRef, type SyntheticEvent } from 'react';
+import { useState, useRef, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { createOrder, parseAddressFromImage } from '@/api/orders';
+import { createOrder, parseAddressFromImage, suggestPrice } from '@/api/orders';
 import { extractErrorMessage } from '@/api/client';
 import { ChevronLeft, Sparkles, Loader2 } from 'lucide-react';
 
@@ -26,12 +26,40 @@ type FormValues = z.infer<typeof schema>;
 export function CreateOrder() {
   const navigate = useNavigate();
   const [isScanning, setIsScanning] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormValues>({
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { item_size: 'small', proposed_price: '1000' }
   });
+
+  const handleSuggestPrice = async () => {
+    const pickup = watch('pickup_address');
+    const dropoff = watch('dropoff_address');
+    const size = watch('item_size');
+
+    if (!pickup || !dropoff) {
+      toast.error('Please enter pickup and dropoff addresses first.');
+      return;
+    }
+
+    try {
+      setSuggesting(true);
+      const res = await suggestPrice({
+        pickup_address: pickup,
+        dropoff_address: dropoff,
+        item_size: size
+      });
+      
+      setValue('proposed_price', res.suggested_price.toString());
+      toast.success('AI suggested a fair price!');
+    } catch (err) {
+      toast.error('Failed to get AI price suggestion.');
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   const onSubmit = async (data: FormValues) => {
     try {
@@ -43,7 +71,7 @@ export function CreateOrder() {
     }
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -126,9 +154,25 @@ export function CreateOrder() {
             </div>
           </div>
 
+          {/* UPDATED PAYMENT SECTION */}
           <div className="space-y-4 pt-4">
             <h2 className="font-semibold text-lg border-b pb-2 dark:border-zinc-800">Payment</h2>
-            <Input label="Proposed Delivery Fee (₦)" type="number" {...register('proposed_price')} error={errors.proposed_price?.message} />
+            
+            <div className="flex gap-2 items-end">
+              <div className="flex-1">
+                <Input label="Proposed Delivery Fee (₦)" type="number" {...register('proposed_price')} error={errors.proposed_price?.message} />
+              </div>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={handleSuggestPrice}
+                disabled={suggesting}
+                className="mb-0.5 border-primary/30 text-primary hover:bg-primary-light whitespace-nowrap"
+              >
+                {suggesting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
+                Suggest
+              </Button>
+            </div>
           </div>
 
           <Button type="submit" size="lg" loading={isSubmitting} className="w-full mt-6">
