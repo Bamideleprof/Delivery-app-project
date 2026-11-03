@@ -152,10 +152,10 @@ class RiderProfile(Base):
 
     # ---- Live location (updated while online) ----
     current_lat: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 7), nullable=True
+        Numeric(10, 8), nullable=True
     )
     current_lng: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 7), nullable=True
+        Numeric(11, 8), nullable=True
     )
     last_location_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True

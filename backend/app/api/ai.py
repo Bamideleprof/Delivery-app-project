@@ -2,7 +2,7 @@ import json
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Request
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from typing import Annotated
+from app.core.limiter import limiter
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -33,7 +34,9 @@ class PriceSuggestionRequest(BaseModel):
     
 # --- ROUTES ---
 @router.post("/parse-address")
+@limiter.limit("5/minute")
 async def parse_address_from_image(
+    request: Request,
     file: UploadFile = File(...),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -87,7 +90,9 @@ async def parse_address_from_image(
         raise HTTPException(status_code=500, detail=str(e))
     
 @router.post("/suggest-price")
+@limiter.limit("5/minute")                  # ← limiter decorator SECOND. Example: Max 5 AI price suggestions per minute per IP
 async def suggest_price(
+    request: Request,                       # ← REQUIRED: slowapi needs this
     payload: PriceSuggestionRequest,
     _user: User = Depends(get_current_user),
 ) -> dict[str, int]:
@@ -144,7 +149,9 @@ async def suggest_price(
     
 # messaage summerizer at admin 
 @router.post("/summarize-dispute/{order_id}")
+@limiter.limit("10/minute")    
 async def summarize_dispute(
+    request: Request,  
     order_id: str,
     _admin: Annotated[User, Depends(require_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -198,7 +205,9 @@ async def summarize_dispute(
         raise HTTPException(status_code=500, detail="Failed to summarize dispute. Please try again.")
     
 @router.post("/verify-delivery-photo")
+@limiter.limit("10/minute")
 async def verify_delivery_photo(
+    request: Request,
     file: UploadFile = File(...),
     _user: User = Depends(get_current_user),
 ) -> dict[str, str]:

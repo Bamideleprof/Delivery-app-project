@@ -1,33 +1,16 @@
 """
 WebSocket endpoint for order chat.
-
-Path: /ws/orders/{order_id}?token=<JWT>
-
-The token is passed as a query parameter because browsers cannot set
-custom headers on WebSocket upgrades. On connect:
-
-    1. Decode + validate the JWT.
-    2. Load the order and verify the user is a party to it.
-    3. Register the socket in the order's room.
-    4. Push recent history so the client has context.
-    5. Forward incoming messages to the REST layer for persistence.
-
-Incoming JSON frames:
-    { "content": "...", "message_type": "text" | "image", "attachment_url": "..." }
-
-Outgoing JSON frames:
-    { "event": "message", "data": <MessageRead> }
-    { "event": "system", "data": <MessageRead> }
-    { "event": "error", "data": { "message": "..." } }
+...
 """
 
 import logging
 from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
-from jwt.exceptions import ExpiredSignatureError, InvalidTokenError  # type: ignore[import-untyped]
+from fastapi import WebSocket
+from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.websockets import WebSocketDisconnect
 
 from app.core.security import decode_token
 from app.database import AsyncSessionLocal
@@ -120,6 +103,10 @@ async def order_chat_websocket(
                         ),
                     }
                 )
+        except WebSocketDisconnect:
+            # Client disconnected before we finished sending history (React Strict Mode)
+            # Just exit the function cleanly without logging an error.
+            return
         except Exception:
             logger.exception("Failed to push chat history for order %s", order_id)
 
@@ -129,8 +116,12 @@ async def order_chat_websocket(
             await _handle_incoming(order_id=order_id, user_id=user.id, data=data)
     except WebSocketDisconnect:
         logger.info("WS disconnect order=%s user=%s", order_id, user.id)
-    except Exception:
-        logger.exception("WS error order=%s user=%s", order_id, user.id)
+    except Exception as e:
+        # Catch Uvicorn's ClientDisconnected silently
+        if "ClientDisconnected" in type(e).__name__:
+            logger.info("WS client disconnected early order=%s", order_id)
+        else:
+            logger.exception("WS error order=%s user=%s", order_id, user.id)
     finally:
         await manager.leave(order_id, websocket)
 
@@ -143,9 +134,6 @@ async def _handle_incoming(
 ) -> None:
     """
     Persist an incoming frame and broadcast the resulting message.
-
-    Uses its own DB session because WebSocket lifetime exceeds a
-    single request cycle.
     """
     content: str = str(data.get("content", "")).strip()
     if not content:
@@ -191,6 +179,7 @@ async def _handle_incoming(
         {"event": "message", "data": payload},
     )
     
+
 async def support_chat_websocket(websocket: WebSocket, session_id: str) -> None:
     await websocket.accept()
     await manager.join(f"support_{session_id}", websocket)
@@ -219,3 +208,9 @@ async def support_chat_websocket(websocket: WebSocket, session_id: str) -> None:
             )
     except WebSocketDisconnect:
         await manager.leave(f"support_{session_id}", websocket)
+    except Exception as e:
+        if "ClientDisconnected" in type(e).__name__:
+            await manager.leave(f"support_{session_id}", websocket)
+        else:
+            logger.exception("Support WS error session=%s", session_id)
+            await manager.leave(f"support_{session_id}", websocket)

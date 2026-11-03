@@ -10,9 +10,11 @@ matches "/available" against "/{order_id}" and treats it as an id.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status, UploadFile, File
+from fastapi import APIRouter, Depends, status, UploadFile, File, Request, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.services import cloudinary_service
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import select
 
 from app.api.deps import (
     get_current_rider,
@@ -20,7 +22,7 @@ from app.api.deps import (
     require_buyer,
 )
 from app.database import get_db
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 from app.models.rider_profile import RiderProfile
 from app.models.user import User
 from app.schemas.order import (
@@ -35,6 +37,8 @@ from app.schemas.order import (
     RateOrderRequest,
 )
 from app.services import order_service
+from app.core.limiter import limiter
+
 
 router: APIRouter = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -245,7 +249,9 @@ async def mark_in_transit_endpoint(
     response_model=OrderRead,
     summary="Mark arrival at dropoff (rider).",
 )
+@limiter.limit("30/minute")                 # arrivals can be retried, be generous
 async def mark_arrived_endpoint(
+    request: Request, 
     order_id: str,
     rider_and_profile: Annotated[
         tuple[User, RiderProfile], Depends(get_current_rider)
@@ -306,16 +312,43 @@ async def verify_qr_endpoint(
     response_model=OrderRead,
     summary="Raise a dispute (buyer).",
 )
+@limiter.limit("5/minute")
 async def raise_dispute_endpoint(
+    request: Request,
     order_id: str,
     payload: OrderDisputeRequest,
-    buyer: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> OrderRead:
-    order: Order = await order_service.raise_dispute(
-        db, buyer, order_id, reason=payload.reason
+    
+    # 1. Fetch the order properly using the DB session
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+     # 2. The 24-Hour Limit Rule (Using the actual OrderStatus Enum)
+    if order.status in [OrderStatus.DELIVERED, OrderStatus.COMPLETED]:
+        completion_time = getattr(order, "delivered_at", None) or order.updated_at
+        
+        if completion_time:
+            if completion_time.tzinfo is None:
+                completion_time = completion_time.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) > completion_time + timedelta(hours=24):
+                raise HTTPException(
+                    status_code=400, 
+                    detail="The 24-hour dispute window for this order has closed."
+                )
+
+    # 3. Submit the Dispute
+    # Check what your actual service function is called (e.g., dispute_order, mark_disputed)
+    # I am using the standard name, but if this fails, check order_service.py
+    updated_order = await order_service.raise_dispute(
+        db,  current_user, order_id, reason=payload.reason
     )
-    return OrderRead.model_validate(order)
+    
+    return OrderRead.model_validate(updated_order)
 
 
 @router.post(
