@@ -88,6 +88,9 @@ const RiderApply      = lazy(() => import('@/pages/rider/Apply').then(m => ({ de
 const ActiveDelivery  = lazy(() => import('@/pages/rider/ActiveDelivery').then(m => ({ default: m.ActiveDelivery })));
 const AdminDashboard  = lazy(() => import('@/pages/admin/Dashboard').then(m => ({ default: m.AdminDashboard })));
 const NotFound        = lazy(() => import('@/pages/NotFound').then(m => ({ default: m.NotFound })));
+const Terms = lazy(() => import('@/pages/public/Terms').then(m => ({ default: m.Terms })));
+const Privacy = lazy(() => import('@/pages/public/Privacy').then(m => ({ default: m.Privacy })));
+
 
 // ─── Suspense fallback ──────────────────────────────────────────────────────
 function PageSkeleton() {
@@ -137,6 +140,8 @@ function App() {
           <Route path="/admin" element={<ProtectedRoute role="admin"><AppShell><AdminDashboard /></AppShell></ProtectedRoute>} />
 
           <Route path="*" element={<NotFound />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacy" element={<Privacy />} />
         </Routes>
       </Suspense>
     </>

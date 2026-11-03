@@ -1,3 +1,4 @@
+// src/pages/rider/ActiveDelivery.tsx
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -30,18 +31,31 @@ export function ActiveDelivery() {
   const [isVerifying, setIsVerifying] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Toggle state for delivery method
   const [deliveryMode, setDeliveryMode] = useState<'handover' | 'unattended' | null>(null);
-
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
 
   const loadOrder = () => {
     if (!id) return;
-    getOrder(id).then(setOrder).catch(console.error).finally(() => setLoading(false));
+    getOrder(id)
+      .then((data) => {
+        setOrder(data);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadOrder(); }, [id]);
+  // --- AUTO-REFRESH LOGIC ---
+  useEffect(() => {
+    loadOrder();
+    
+    // Poll every 8 seconds to catch Admin/Customer actions
+    const interval = setInterval(() => {
+      loadOrder();
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [id]);
 
   const handleAction = async (actionFn: (id: string) => Promise<Order>, successMsg: string) => {
     if (!id) return;
@@ -57,7 +71,7 @@ export function ActiveDelivery() {
     }
   };
 
-    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !id) return;
 
@@ -65,24 +79,17 @@ export function ActiveDelivery() {
       setIsVerifying(true);
       toast.loading('Compressing and verifying photo...', { id: 'verify' });
       
-      // 1. Compress the image
       let compressedFile = await compressImage(file);
-      
-      // Safety check: If compression fails, fall back to the original file
       if (!compressedFile || !(compressedFile instanceof Blob)) {
-        console.warn('Compression failed, using original file');
         compressedFile = file;
       }
       
-      // 2. Verify the compressed image with AI
       const res = await verifyDeliveryPhoto(compressedFile);
-      
       if (res.status === 'INVALID') {
         toast.error('AI detected this is not a valid delivery photo. Please take a picture of the package or handover.', { id: 'verify', duration: 5000 });
         return;
       }
 
-      // 3. Send the compressed File directly to the backend
       const updated = await markArrivedWithPhoto(id, compressedFile);
       setOrder(updated);
       toast.success('Photo verified and delivery confirmed!', { id: 'verify' });
@@ -90,7 +97,6 @@ export function ActiveDelivery() {
     } catch (err: any) {
       const errorMsg = extractErrorMessage(err);
       toast.error(`Error: ${errorMsg}`, { id: 'verify', duration: 6000 });
-      console.error("Upload Error Details:", err);
     } finally {
       setIsVerifying(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -175,39 +181,27 @@ export function ActiveDelivery() {
         )}
         
         {/* TOGGLE LOGIC FOR ARRIVAL */}
-        {order.status === 'in_transit' && !order.rider_marked_arrived_at && (
+        {order.status === 'disputed' ? (
+          <div className="p-4 bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 rounded-xl text-center font-medium border border-red-200 dark:border-red-800">
+            ⚠️ This order is currently under dispute. Please contact support. Delivery actions are locked.
+          </div>
+        ) : order.status === 'in_transit' && !order.rider_marked_arrived_at ? (
           <div className="space-y-3">
             {!deliveryMode ? (
-              // STEP 1: Choose delivery method
               <Card className="p-4 bg-gray-50 dark:bg-zinc-900 border-primary/20">
                 <p className="font-semibold text-center mb-3">How are you completing this delivery?</p>
                 <div className="space-y-2">
-                  <Button 
-                    className="w-full" 
-                    size="lg" 
-                    onClick={() => setDeliveryMode('handover')}
-                  >
+                  <Button className="w-full" size="lg" onClick={() => setDeliveryMode('handover')}>
                     Handed directly to recipient
                   </Button>
-                  <Button 
-                    variant="outline" 
-                    className="w-full" 
-                    size="lg" 
-                    onClick={() => setDeliveryMode('unattended')}
-                  >
+                  <Button variant="outline" className="w-full" size="lg" onClick={() => setDeliveryMode('unattended')}>
                     Left at door / with security
                   </Button>
                 </div>
               </Card>
             ) : deliveryMode === 'handover' ? (
-              // STEP 2A: Handover (No photo needed)
               <div className="space-y-2">
-                <Button 
-                  className="w-full" 
-                  size="lg" 
-                  onClick={() => handleAction(markArrived, 'Marked as Arrived')} 
-                  loading={actionLoading}
-                >
+                <Button className="w-full" size="lg" onClick={() => handleAction(markArrived, 'Marked as Arrived')} loading={actionLoading}>
                   Confirm Handover & Arrive
                 </Button>
                 <Button variant="ghost" className="w-full" onClick={() => setDeliveryMode(null)}>
@@ -215,22 +209,9 @@ export function ActiveDelivery() {
                 </Button>
               </div>
             ) : (
-              // STEP 2B: Unattended (Photo + AI required)
               <div className="space-y-2">
-                <input 
-                  type="file" 
-                  accept="image/*" 
-                  capture="environment" 
-                  className="hidden" 
-                  ref={fileInputRef}
-                  onChange={handlePhotoUpload}
-                />
-                <Button 
-                  className="w-full gap-2" 
-                  size="lg" 
-                  onClick={() => fileInputRef.current?.click()} 
-                  loading={isVerifying || actionLoading}
-                >
+                <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={handlePhotoUpload} />
+                <Button className="w-full gap-2" size="lg" onClick={() => fileInputRef.current?.click()} loading={isVerifying || actionLoading}>
                   <Camera className="w-5 h-5" />
                   {isVerifying ? 'Verifying Photo...' : 'Take Photo & Arrive'}
                 </Button>
@@ -241,9 +222,9 @@ export function ActiveDelivery() {
               </div>
             )}
           </div>
-        )}
+        ) : null}
         
-        {order.rider_marked_arrived_at && (
+        {order.rider_marked_arrived_at && order.status !== 'disputed' && (
           <div className="w-full flex items-center justify-center gap-2 p-4 bg-primary-light text-primary rounded-card font-medium">
             <Hourglass className="w-5 h-5 animate-pulse" />
             Waiting for buyer to confirm receipt...
