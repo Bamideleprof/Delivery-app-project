@@ -4,9 +4,9 @@ import type { ApiError } from '@/types/api';
 const TOKEN_KEY = 'access_token';
 
 export const apiClient = axios.create({
-  baseURL: '/api/v1',
-  // 🚨 REMOVED the hardcoded 'Content-Type': 'application/json'
-  // Axios will now automatically handle JSON vs FormData
+  // ✅ Use env var. Falls back to '/api/v1' for local development (Vite proxy).
+  // In production (Vercel), set VITE_API_URL="https://your-backend.onrender.com/v1"
+  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
 });
 
 export function getStoredToken(): string | null {

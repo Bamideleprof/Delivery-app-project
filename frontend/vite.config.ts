@@ -17,7 +17,7 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, ''),
+        rewrite: (p) => p.replace(/^\/api/, ''),   // ✅ This strips '/api' so FastAPI gets '/v1/...'
       },
       '/ws': {
         target: 'ws://127.0.0.1:8000',
@@ -26,3 +26,29 @@ export default defineConfig({
     },
   },
 });
+
+
+// frontend/vite.config.ts
+// export default defineConfig({
+//   plugins: [react(), tailwindcss()],
+//   // ... resolve
+//   server: {
+//     host: true,
+//     port: 5173,
+//     hmr: {
+//       protocol: 'ws',
+//       host: 'localhost',
+//     },
+//     proxy: {
+//       '/api': {
+//         target: 'http://127.0.0.1:8000',
+//         changeOrigin: true,
+//         rewrite: (p) => p.replace(/^\/api/, ''),
+//       },
+//       '/ws': {
+//         target: 'ws://127.0.0.1:8000',
+//         ws: true,
+//       },
+//     },
+//   },
+// });

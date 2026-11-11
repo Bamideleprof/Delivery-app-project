@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { askSupport, type SupportSource } from '@/api/support';
 import { apiClient } from '@/api/client'; 
-import { Loader2, Send, Bot, User, MessageSquare, X, BookOpen, UserRound } from 'lucide-react';
+// ✅ Added Check and CheckCheck
+import { Loader2, Send, Bot, User, MessageSquare, X, BookOpen, UserRound, Check, CheckCheck } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,15 +14,17 @@ interface ChatMessage {
   role: 'user' | 'assistant' | 'human_admin';
   content: string;
   sources?: SupportSource[];
+  read_at?: string | null; // ✅ Added read_at
 }
 
 export function SupportWidget() {
   const location = useLocation();
   const { user } = useAuth();
-  // If we are on the admin page, or the user is an admin, HIDE the widget.
+  
   if (location.pathname.startsWith('/admin') || user?.role?.toLowerCase() === 'admin') {
     return null;
   }
+  
   const [isOpen, setIsOpen] = useState(false);
   const [sessionId] = useState(() => {
     let id = localStorage.getItem('support_session_id');
@@ -54,23 +57,30 @@ export function SupportWidget() {
     apiClient.get(`/support/tickets/by-session/${sessionId}/messages`).then(res => {
       const history = res.data.map((m: any) => ({
         role: m.sender === 'admin' ? 'human_admin' : 'user',
-        content: m.content
+        content: m.content,
+        read_at: m.read_at // ✅ Pass read_at from DB
       }));
-      // Keep the welcome messages, append history
       setMessages(prev => [...prev.slice(0, 2), ...history]);
     }).catch(() => {});
 
-    // Connect WebSocket
-    const ws = new WebSocket(`ws://127.0.0.1:8000/ws/support/${sessionId}`);
+    // ✅ Dynamic WebSocket URL for production
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.host;
+    const ws = new WebSocket(`${protocol}//${host}/ws/support/${sessionId}`);
     wsRef.current = ws;
 
     ws.onmessage = (event) => {
       const payload = JSON.parse(event.data);
       if (payload.event === 'message') {
-        // FIX: Ignore the echo if we sent the message
         if (payload.data.sender === 'user') return; 
-        
         setMessages((prev) => [...prev, { role: 'human_admin', content: payload.data.content }]);
+      }
+      
+      // ✅ Listen for the read event and update ticks
+      if (payload.event === 'messages_read') {
+        setMessages((prev) => 
+          prev.map(m => m.role === 'user' ? { ...m, read_at: new Date().toISOString() } : m)
+        );
       }
     };
 
@@ -84,19 +94,13 @@ export function SupportWidget() {
     const userMessage = input.trim();
     setInput('');
    
-
-   if (isHumanMode) {
-      // 1. Update UI instantly
+    if (isHumanMode) {
       setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
-      
-      // 2. Save to DB (This broadcasts to Admin)
       try {
-        console.log("Customer sending message to DB...");
         await apiClient.post(`/support/tickets/by-session/${sessionId}/messages`, {
           content: userMessage,
           sender: 'user'
         });
-        console.log("Customer message saved successfully");
       } catch (err: any) {
         console.error("Customer message failed:", err);
         toast.error(err.response?.data?.detail || "Failed to send message to admin.");
@@ -104,7 +108,7 @@ export function SupportWidget() {
       return;
     }
 
-    // AI MODE (Unchanged)
+    // AI MODE
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
     setLoading(true);
     try {
@@ -163,6 +167,22 @@ export function SupportWidget() {
                     <div className={cn("px-4 py-3 rounded-2xl text-sm", msg.role === 'user' ? "bg-primary text-white rounded-tr-sm" : msg.role === 'human_admin' ? "bg-green-50 dark:bg-green-900/30 border border-green-200 text-green-900 dark:text-green-100 rounded-tl-sm" : "bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-50 rounded-tl-sm shadow-sm")}>
                       {msg.content}
                     </div>
+                    
+                                        {/* ✅ Read Receipts for User Messages */}
+                    {msg.role === 'user' && isHumanMode && (
+                      <div className="flex justify-end mt-1 pr-1">
+                        {msg.read_at ? (
+                          <span title="Read by Admin">
+                            <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
+                          </span>
+                        ) : (
+                          <span title="Delivered">
+                            <Check className="w-3.5 h-3.5 text-gray-300" />
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {msg.sources.map((src, i) => (
@@ -175,6 +195,18 @@ export function SupportWidget() {
                   </div>
                 </div>
               ))}
+
+              {loading && !isHumanMode && (
+                <div className="flex gap-3 max-w-[85%]">
+                  <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-800 text-primary shadow-sm flex items-center justify-center shrink-0">
+                    <Bot className="w-4 h-4" />
+                  </div>
+                  <div className="px-4 py-3 rounded-2xl bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-50 rounded-tl-sm shadow-sm flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                    <span className="text-sm text-gray-500">Thinking...</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {!isHumanMode && (

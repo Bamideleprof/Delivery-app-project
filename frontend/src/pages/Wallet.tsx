@@ -7,6 +7,8 @@ import type { WalletTransaction, ReservedAccount } from '@/types/wallet';
 import { format } from 'date-fns';
 import { ArrowDownLeft, ArrowUpRight, Copy, Check, Wallet as WalletIcon, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { toast } from 'sonner';
+import { extractErrorMessage } from '@/api/client';
 
 export function Wallet() {
   const { wallet, refreshWallet } = useAuth();
@@ -35,8 +37,8 @@ export function Wallet() {
       const account = await initiateTopup();
       setReservedAccount(account);
       setShowTopupModal(true);
-    } catch (err) {
-      alert('Failed to initiate top up. Please try again.');
+    } catch (err: any) {
+      toast.error(extractErrorMessage(err));
     } finally {
       setTopupLoading(false);
     }

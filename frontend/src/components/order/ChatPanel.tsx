@@ -61,8 +61,13 @@ export function ChatPanel({ orderId }: { orderId: string }) {
 
     getChatHistory(orderId).then(setMessages).catch(console.error);
 
+    // ✅ FIX: Dynamic WebSocket URL for both localhost and production
     const token = localStorage.getItem('access_token');
-    const ws = new WebSocket(`ws://127.0.0.1:8000/ws/orders/${orderId}?token=${token}`);
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.host; 
+    const wsUrl = `${protocol}//${host}/ws/orders/${orderId}?token=${token}`;
+
+    const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => setIsConnected(true);
@@ -103,7 +108,6 @@ export function ChatPanel({ orderId }: { orderId: string }) {
     return () => ws.close();
   }, [orderId, user]);
 
-  // FIXED: Changed React.FormEvent to SyntheticEvent<HTMLFormElement>
   const sendMessage = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!newMessage.trim() || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
@@ -116,7 +120,8 @@ export function ChatPanel({ orderId }: { orderId: string }) {
   };
 
   return (
-    <div className="flex flex-col h-100 border border-gray-200 dark:border-zinc-800 rounded-card overflow-hidden bg-white dark:bg-zinc-950">
+    // ✅ FIXED: Changed 'h-100' to 'h-[500px]' so it has a valid height
+    <div className="flex flex-col h-125 border border-gray-200 dark:border-zinc-800 rounded-card overflow-hidden bg-white dark:bg-zinc-950">
       {/* Header */}
       <div className="px-4 py-3 border-b border-gray-100 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-900 flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2">

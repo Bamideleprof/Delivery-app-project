@@ -66,7 +66,11 @@ export function LiveMap({ orderId, isRider, initialLat = 7.6211, initialLng = 5.
     const token = localStorage.getItem('access_token');
     if (!token) return;
 
-    const wsUrl = `ws://127.0.0.1:8000/ws/orders/${orderId}?token=${token}`;
+    // ✅ FIX: Dynamic WebSocket URL
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.host;
+    const wsUrl = `${protocol}//${host}/ws/orders/${orderId}?token=${token}`;
+    
     const ws = new WebSocket(wsUrl);
 
     ws.onmessage = (event) => {

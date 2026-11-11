@@ -1,42 +1,51 @@
-import type { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+// src/components/auth/ProtectedRoute.tsx
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import type { UserRole } from '@/types/user';
+import type { ReactNode } from 'react';
 
-export function dashboardForRole(role: UserRole): string {
-  switch (role) {
-    case 'buyer':
-      return '/buyer';
-    case 'rider':
-      return '/rider';
+// ✅ Export this helper so Login.tsx and Landing.tsx can use it
+export function dashboardForRole(role?: string | null): string {
+  switch ((role ?? '').toLowerCase()) {
     case 'admin':
       return '/admin';
+    case 'rider':
+      return '/rider';
+    case 'buyer':
+    case 'customer':
+    default:
+      return '/buyer';
   }
 }
 
-export interface ProtectedRouteProps {
-  role: UserRole;
+interface ProtectedRouteProps {
   children: ReactNode;
+  role?: 'buyer' | 'rider' | 'admin';
 }
 
-export function ProtectedRoute({ role, children }: ProtectedRouteProps) {
+export function ProtectedRoute({ children, role }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
+  // 1. Wait for auth to load
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
+  // 2. Not logged in? Send to login
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (user.role !== role) {
+  // 3. If a specific role is required, check it (case-insensitive)
+  if (role && user.role.toLowerCase() !== role) {
+    // User is logged in, but wrong role. Send them to their correct dashboard.
     return <Navigate to={dashboardForRole(user.role)} replace />;
   }
 
+  // 4. Authorized!
   return <>{children}</>;
 }

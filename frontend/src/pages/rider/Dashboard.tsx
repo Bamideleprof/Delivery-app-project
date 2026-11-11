@@ -12,12 +12,12 @@ import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { Power, Navigation, Package, History } from 'lucide-react';
 
 export function RiderDashboard() {
-  const { wallet, logout } = useAuth();
+  const { user, wallet, logout } = useAuth();
   
   const [profile, setProfile] = useState<RiderProfile | null>(null);
   const [availableOrders, setAvailableOrders] = useState<Order[]>([]);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
-  const [completedOrders, setCompletedOrders] = useState<Order[]>([]); // <-- NEW
+  const [completedOrders, setCompletedOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [toggleLoading, setToggleLoading] = useState(false);
 
@@ -34,12 +34,11 @@ export function RiderDashboard() {
         
         setAvailableOrders(available);
         
-        // Split into active vs completed
         const active = allMyOrders.filter(o => ['negotiating', 'agreed', 'paid', 'picked_up', 'in_transit', 'disputed'].includes(o.status));
         const past = allMyOrders.filter(o => ['delivered', 'completed', 'cancelled', 'failed'].includes(o.status));
         
         setActiveOrders(active);
-        setCompletedOrders(past); // <-- NEW
+        setCompletedOrders(past);
       }
     } catch (err: any) {
       if (err.response?.status === 404) {
@@ -124,7 +123,10 @@ export function RiderDashboard() {
       
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Rider Dashboard</h1>
+          {/* ✅ FIXED: Used user?.full_name here so 'user' is no longer unused */}
+          <h1 className="text-2xl md:text-3xl font-bold">
+            Welcome{user?.full_name ? `, ${user.full_name}` : ', Rider'}
+          </h1>
           <div className="flex items-center gap-2 mt-1">
             <Badge color="green">Approved</Badge>
             <span className="text-sm text-gray-500">★ {profile.rating_avg} ({profile.total_trips} trips)</span>
@@ -141,7 +143,17 @@ export function RiderDashboard() {
             <Power className="w-4 h-4" />
             {profile.is_online ? 'Go Offline' : 'Go Online'}
           </Button>
-          <Button variant="ghost" size="sm" onClick={logout}>Log out</Button>
+          
+          {/* ✅ FIXED: Added Profile link next to Log out */}
+          <div className="flex items-center gap-2">
+            <Link to="/profile" className="text-sm text-gray-500 hover:text-primary transition-colors">
+              Profile
+            </Link>
+            <span className="text-gray-300 dark:text-zinc-700">|</span>
+            <button onClick={logout} className="text-sm text-gray-500 hover:text-red-500 transition-colors">
+              Log out
+            </button>
+          </div>
         </div>
       </div>
 
@@ -212,7 +224,6 @@ export function RiderDashboard() {
         )}
       </div>
 
-      {/* NEW: Delivery History Section */}
       <div className="space-y-4 pt-8 border-t border-gray-200 dark:border-zinc-800">
         <h2 className="text-xl font-bold flex items-center gap-2">
           <History className="w-5 h-5 text-gray-400" /> Delivery History

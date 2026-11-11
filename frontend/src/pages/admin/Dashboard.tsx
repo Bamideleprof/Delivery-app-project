@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { SupportChatModal } from '@/components/admin/SupportChatModal';
+import { apiClient } from '@/api/client'; // ✅ Added to fetch history
 import { 
   getPendingRiders, approveRider, rejectRider, getDisputeSummary,
   getAllAdminOrders, getAdminDisputes, resolveDispute, getOrderMessages, getOnlineRiders,
@@ -65,6 +66,9 @@ export function AdminDashboard() {
   // Chat States
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [orderChat, setOrderChat] = useState<{ order: Order, messages: OrderMessage[] } | null>(null);
+  
+  // ✅ NEW: Sub-tab state for Support
+  const [supportTab, setSupportTab] = useState<'active' | 'history'>('active');
 
   // Play beep sound
   const playBeep = () => {
@@ -85,7 +89,7 @@ export function AdminDashboard() {
     } catch (e) {}
   };
    
-  // Data Notifications
+  // Data Notifications & Fetching
   const loadData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
@@ -102,7 +106,7 @@ export function AdminDashboard() {
       prevDisputeCount.current = currentDisputeCount;
       setDisputeCount(currentDisputeCount);
 
-      // 2. Support Ticket Notifications
+      // 2. Support Ticket Notifications (Always fetch pending for the badge count)
       const pendingTickets = await getSupportTickets();
       if (pendingTickets.length > prevTicketCount.current && prevTicketCount.current !== 0) {
         playBeep();
@@ -111,7 +115,7 @@ export function AdminDashboard() {
       prevTicketCount.current = pendingTickets.length;
       setTicketCount(pendingTickets.length);
 
-      // 3. Order Notifications (Counts NEW unseen orders)
+      // 3. Order Notifications
       const ordersRes = await getAllAdminOrders();
       if (ordersRes.total > prevOrderCount.current && prevOrderCount.current !== 0) {
         const diff = ordersRes.total - prevOrderCount.current;
@@ -122,13 +126,33 @@ export function AdminDashboard() {
       prevOrderCount.current = ordersRes.total;
 
       // 4. Load active tab data
-      if (activeTab === 'analytics') setAnalytics(await getAnalytics());
-      else if (activeTab === 'riders') setRiders(await getPendingRiders());
-      else if (activeTab === 'orders') setOrders(ordersRes.items);
-      else if (activeTab === 'disputes') setDisputes(disputeRes.items);
-      else if (activeTab === 'users') setUsers(await getUsers(searchQuery));
-      else if (activeTab === 'support') setTickets(pendingTickets);
-      else if (activeTab === 'map') setOnlineRiders(await getOnlineRiders());
+      if (activeTab === 'analytics') {
+        setAnalytics(await getAnalytics());
+      }
+      else if (activeTab === 'riders') {
+        setRiders(await getPendingRiders());
+      }
+      else if (activeTab === 'orders') {
+        setOrders(ordersRes.items);
+      }
+      else if (activeTab === 'disputes') {
+        setDisputes(disputeRes.items);
+      }
+      else if (activeTab === 'users') {
+        setUsers(await getUsers(searchQuery));
+      }
+      else if (activeTab === 'support') {
+        // ✅ Load based on the Support Sub-Tab
+        if (supportTab === 'active') {
+          setTickets(pendingTickets);
+        } else {
+          const historyRes = await apiClient.get('/support/tickets/history');
+          setTickets(historyRes.data);
+        }
+      }
+      else if (activeTab === 'map') {
+        setOnlineRiders(await getOnlineRiders());
+      }
     } catch (err) { 
       toast.error('Failed to load data'); 
     } finally { 
@@ -137,11 +161,12 @@ export function AdminDashboard() {
   };
 
   // Initial load and polling every 30 seconds
+  // ✅ Added supportTab to dependencies so it refetches when the user clicks the sub-tab
   useEffect(() => {
     loadData();
     const interval = setInterval(() => loadData(true), 30000);
     return () => clearInterval(interval);
-  }, [activeTab]);
+  }, [activeTab, supportTab]);
 
   const handleSearchUsers = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -198,7 +223,6 @@ export function AdminDashboard() {
     finally { setActionLoading(false); }
   };
   
-   // AI Summary State
   const handleSummarize = async (orderId: string) => {
     try {
       setSummarizingId(orderId);
@@ -211,7 +235,6 @@ export function AdminDashboard() {
     }
   };
 
-  // Custom Leaflet Icon for Riders
   const riderIcon = L.divIcon({
     className: 'bg-transparent',
     html: `<div class="w-6 h-6 bg-primary rounded-full border-4 border-white shadow-lg animate-pulse"></div>`,
@@ -259,9 +282,12 @@ export function AdminDashboard() {
         <div className="text-center py-10 text-gray-500">Loading...</div>
       ) : (
         <>
+          {/* ... ALL OTHER TABS (Analytics, Riders, Orders, Disputes, Users, Map) STAY THE SAME ... */}
+          
           {/* ANALYTICS TAB */}
           {activeTab === 'analytics' && analytics && (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+             /* ... existing code ... */
+             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <Card className="bg-primary text-white border-0">
                 <div className="flex items-center gap-3 mb-2 opacity-80">
                   <Wallet className="w-5 h-5" />
@@ -295,7 +321,8 @@ export function AdminDashboard() {
 
           {/* RIDERS TAB */}
           {activeTab === 'riders' && (
-            <div className="grid gap-4 md:grid-cols-2">
+             /* ... existing code ... */
+             <div className="grid gap-4 md:grid-cols-2">
               {riders.length === 0 ? <p className="text-gray-500">No pending applications.</p> : riders.map(r => (
                 <Card key={r.id} className="space-y-4">
                   <div className="flex justify-between">
@@ -316,7 +343,8 @@ export function AdminDashboard() {
 
           {/* ORDERS TAB */}
           {activeTab === 'orders' && (
-            <div className="space-y-3">
+             /* ... existing code ... */
+             <div className="space-y-3">
               {orders.map(o => (
                 <Card key={o.id} className="flex items-center justify-between p-4">
                   <div>
@@ -353,7 +381,8 @@ export function AdminDashboard() {
 
           {/* DISPUTES TAB */}
           {activeTab === 'disputes' && (
-            <div className="space-y-4">
+             /* ... existing code ... */
+             <div className="space-y-4">
               {disputes.length === 0 ? <p className="text-gray-500">No dispute records found.</p> : disputes.map(o => {
                 const isResolved = o.dispute_resolved_at !== null;
                 return (
@@ -370,7 +399,6 @@ export function AdminDashboard() {
                       </Badge>
                     </div>
                     
-                    {/* SINGLE REASON BLOCK */}
                     <div className={`p-3 rounded-lg text-sm ${isResolved ? 'bg-gray-50 dark:bg-zinc-900' : 'bg-red-50 dark:bg-red-950/30'}`}>
                       <p className="font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason Reported:</p>
                       <p className={isResolved ? 'text-gray-600' : 'text-red-700 dark:text-red-400'}>
@@ -378,7 +406,6 @@ export function AdminDashboard() {
                       </p>
                     </div>
 
-                    {/* AI SUMMARIZER UI */}
                     {!isResolved && (
                       <div className="mt-2">
                         {!summaries[o.id] ? (
@@ -426,47 +453,86 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* SUPPORT TAB */}
+          {/* ✅ UPDATED: SUPPORT TAB WITH SUB-TABS */}
           {activeTab === 'support' && (
             <div className="space-y-4">
-              {tickets.length === 0 ? <p className="text-gray-500">No pending support tickets.</p> : tickets.map(t => (
-                <Card key={t.id} className="border-blue-200 dark:border-blue-900 space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-bold text-blue-600">AI Escalation</p>
-                      <p className="text-sm text-gray-500">{format(new Date(t.created_at), 'MMM d, yyyy • h:mm a')}</p>
+              {/* Sub-tabs for Active vs History */}
+              <div className="flex gap-4 border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <button
+                  onClick={() => setSupportTab('active')}
+                  className={`font-semibold pb-2 ${
+                    supportTab === 'active' 
+                      ? 'text-primary border-b-2 border-primary' 
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  Active Tickets
+                </button>
+                <button
+                  onClick={() => setSupportTab('history')}
+                  className={`font-semibold pb-2 ${
+                    supportTab === 'history' 
+                      ? 'text-primary border-b-2 border-primary' 
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  Resolved History
+                </button>
+              </div>
+
+              {/* Ticket List */}
+              {tickets.length === 0 ? (
+                <p className="text-gray-500 py-4">
+                  {supportTab === 'active' ? 'No pending support tickets.' : 'No resolved tickets found.'}
+                </p>
+              ) : (
+                tickets.map(t => (
+                  <Card key={t.id} className="border-blue-200 dark:border-blue-900 space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-bold text-blue-600">
+                          {supportTab === 'active' ? 'AI Escalation' : 'Resolved Ticket'}
+                        </p>
+                        <p className="text-sm text-gray-500">{format(new Date(t.created_at), 'MMM d, yyyy • h:mm a')}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Badge color={t.role === 'rider' ? 'green' : 'blue'}>
+                          {t.role.toUpperCase()}
+                        </Badge>
+                        <Badge color={supportTab === 'active' ? "blue" : "green"}>
+                          {supportTab === 'active' ? 'Pending' : 'Resolved'}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
-                      <Badge color={t.role === 'rider' ? 'green' : 'blue'}>
-                        {t.role.toUpperCase()}
-                      </Badge>
-                      <Badge color="blue">Pending</Badge>
+                        
+                    <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-lg text-sm">
+                      <p className="font-semibold text-blue-800 dark:text-blue-300 mb-1">User Question:</p>
+                      <p className="text-blue-700 dark:text-blue-400">{t.question}</p>
                     </div>
-                  </div>
+                        
+                    <div className="flex gap-2 mt-3 pt-3 border-t border-blue-200 dark:border-blue-900/50">
+                      <Button variant="primary" size="sm" className="flex-1" onClick={() => setSelectedTicket(t)}>
+                        {supportTab === 'active' ? 'Open Live Chat' : 'View Log'}
+                      </Button>
                       
-                  <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-lg text-sm">
-                    <p className="font-semibold text-blue-800 dark:text-blue-300 mb-1">User Question:</p>
-                    <p className="text-blue-700 dark:text-blue-400">{t.question}</p>
-                  </div>
-                      
-                  <div className="flex gap-2 mt-3 pt-3 border-t border-blue-200 dark:border-blue-900/50">
-                    <Button variant="primary" size="sm" className="flex-1" onClick={() => setSelectedTicket(t)}>
-                      Open Live Chat
-                    </Button>
-                    <Button variant="outline" size="sm" className="flex-1 text-green-600 border-green-200 hover:bg-green-50" onClick={async () => {
-                      await resolveSupportTicket(t.id);
-                      loadData();
-                    }}>
-                      Mark as Resolved
-                    </Button>
-                  </div>
-                </Card>
-              ))}
+                      {supportTab === 'active' && (
+                        <Button variant="outline" size="sm" className="flex-1 text-green-600 border-green-200 hover:bg-green-50" onClick={async () => {
+                          await resolveSupportTicket(t.id);
+                          loadData();
+                        }}>
+                          Mark as Resolved
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                ))
+              )}
             </div>
           )}
 
           {/* USERS TAB */}
           {activeTab === 'users' && (
+            /* ... existing code ... */
             <div className="space-y-4">
               <form onSubmit={handleSearchUsers} className="flex gap-2 max-w-md">
                 <div className="relative flex-1">
@@ -512,6 +578,7 @@ export function AdminDashboard() {
 
           {/* LIVE MAP TAB */}
           {activeTab === 'map' && (
+            /* ... existing code ... */
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <h2 className="text-lg font-bold">Online Riders ({onlineRiders.length})</h2>
@@ -619,7 +686,12 @@ export function AdminDashboard() {
       </Modal>
 
       {/* SUPPORT CHAT MODAL */}
-      <SupportChatModal ticket={selectedTicket} onClose={() => setSelectedTicket(null)} />
+      {/* ✅ Passed isReadOnly based on the sub-tab */}
+      <SupportChatModal 
+        ticket={selectedTicket} 
+        onClose={() => setSelectedTicket(null)} 
+        isReadOnly={supportTab === 'history'} 
+      />
     </div>
   );
 }
@@ -641,12 +713,10 @@ function RiderMapPopup({ rider }: { rider: OnlineRider }) {
   const [address, setAddress] = useState<string>('Loading address...');
 
   useEffect(() => {
-    // Fetch the address from OpenStreetMap (Free, no API key needed)
     fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${rider.lat}&lon=${rider.lng}`)
       .then(res => res.json())
       .then(data => {
         if (data && data.display_name) {
-          // Shorten the address so it fits in the popup
           const shortAddress = data.display_name.split(',').slice(0, 3).join(',');
           setAddress(shortAddress);
         } else {
