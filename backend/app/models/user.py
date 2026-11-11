@@ -42,10 +42,20 @@ class User(Base):
         default=lambda: str(uuid.uuid4()),
     )
 
-    phone: Mapped[str] = mapped_column(String(15), unique=True, nullable=False, index=True)
-    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    phone: Mapped[str] = mapped_column(String(20), unique=True, nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True, index=True)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # ✅ ADD THESE TWO LINES:for BVN and NIN for monnify API
+    bvn: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    nin: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    # ✅ Add these new fields
+    bank_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    account_number: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    account_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # OTP for email using resend.com for email and arkesel for SMS all free tiers.
+    reset_otp: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    reset_otp_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     role: Mapped[UserRole] = mapped_column(
         SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]),

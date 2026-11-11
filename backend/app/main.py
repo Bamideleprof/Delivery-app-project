@@ -28,6 +28,7 @@ from app.api.chat import router as chat_router
 from app.websockets.handlers import order_chat_websocket, support_chat_websocket
 from app.api.support import router as support_router
 from app.api.ai import router as ai_router
+from app.api import users
 
 from app.workers.scheduler import shutdown_scheduler, start_scheduler
 # slowapi 
@@ -100,6 +101,7 @@ app.include_router(webhooks_router)
 app.include_router(chat_router, prefix=api_prefix)
 app.include_router(support_router, prefix=api_prefix)
 app.include_router(ai_router, prefix=api_prefix)
+app.include_router(users.router, prefix="/api/v1")
 
 # Initialize limiter
 app.state.limiter = limiter
@@ -108,7 +110,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],         #settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

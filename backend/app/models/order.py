@@ -182,10 +182,10 @@ class Order(Base):
     # ---- Dropoff ----
     dropoff_address: Mapped[str] = mapped_column(Text, nullable=False)
     dropoff_lat: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 7), nullable=True
+        Numeric(10, 8), nullable=True
     )
     dropoff_lng: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 7), nullable=True
+        Numeric(11, 8), nullable=True
     )
     recipient_name: Mapped[str] = mapped_column(String(150), nullable=False)
     recipient_phone: Mapped[str] = mapped_column(String(15), nullable=False)

@@ -93,9 +93,11 @@ async def ensure_reserved_account(
     # Live mode — call Monnify.
     try:
         response = await monnify_service.create_reserved_account(
-            account_reference=account_reference,
+            account_reference=f"USER-{user.id[:8]}",
             customer_name=user.full_name,
             customer_email=user.email or "noreply@example.com",
+            customer_bvn=user.bvn,  
+            customer_nin=user.nin, 
         )
     except ExternalServiceError as exc:
         raise

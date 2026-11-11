@@ -5,10 +5,12 @@ Handles phone normalization so all downstream code sees a single
 canonical format: digits only, starting with country code (234).
 """
 
+import re
 from typing import Final
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from pydantic import BaseModel, Field, field_validator
-
+# ✅ Import from the shared constants file to break the circular import
+from .constants import PASSWORD_REGEX
 from app.schemas.user import UserRead
 from app.schemas.wallet import WalletRead
 
@@ -43,40 +45,25 @@ def _normalize_nigerian_phone(raw: str) -> str:
 # ---------- Requests ----------
 
 class SignupRequest(BaseModel):
-    """Payload for POST /auth/signup."""
+    full_name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+    phone: str | None = None # 👈 Make phone optional
+    password: str
+    role: str = "buyer"
 
-    phone: str = Field(..., min_length=10, max_length=15, description="Nigerian phone number.")
-    full_name: str = Field(..., min_length=2, max_length=150, description="Display name.")
-    password: str = Field(..., min_length=8, max_length=128, description="Plaintext password (min 8 chars).")
-    email: str | None = Field(default=None, max_length=255, description="Optional email.")
-    role: str = Field(default="buyer", description="Either 'buyer' or 'rider'.")
-
-    @field_validator("phone")
+    @field_validator("password")
     @classmethod
-    def validate_phone(cls, value: str) -> str:
-        return _normalize_nigerian_phone(value)
-
-    @field_validator("role")
-    @classmethod
-    def validate_role(cls, value: str) -> str:
-        if value not in _ALLOWED_SIGNUP_ROLES:
+    def validate_password(cls, v):
+        if not re.match(PASSWORD_REGEX, v):
             raise ValueError(
-                f"Role must be one of: {sorted(_ALLOWED_SIGNUP_ROLES)}"
+                "Password must be at least 8 characters long, and include an uppercase letter, a number, and a special character."
             )
-        return value
-
+        return v
 
 class LoginRequest(BaseModel):
-    """Payload for POST /auth/login."""
-
-    phone: str = Field(..., min_length=10, max_length=15, description="Nigerian phone number.")
-    password: str = Field(..., min_length=1, description="Plaintext password.")
-
-    @field_validator("phone")
-    @classmethod
-    def validate_phone(cls, value: str) -> str:
-        return _normalize_nigerian_phone(value)
-
+    # This replaces 'phone'. It accepts either the email or the phone number.
+    identifier: str = Field(..., description="Email address or Phone number")
+    password: str
 
 # ---------- Responses ----------
 
@@ -87,3 +74,14 @@ class TokenResponse(BaseModel):
     token_type: str = Field(default="bearer", description="OAuth2 token type.")
     user: UserRead = Field(..., description="The authenticated user.")
     wallet: WalletRead = Field(..., description="The user's wallet.")
+    
+    
+class ForgotPasswordRequest(BaseModel):
+    # identifier: str  # Email or number
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    # identifier: str
+    email: EmailStr
+    otp: str
+    new_password: str

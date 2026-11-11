@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
-
-from app.api.deps import require_admin
+from datetime import datetime
+# ✅ Ensure you are importing require_admin
+from app.api.deps import require_admin 
 from app.database import get_db
 from app.models.user import User
 from app.models.support_ticket import SupportTicket
@@ -50,7 +51,6 @@ async def ask_endpoint(
 
 @router.get("/tickets/by-session/{session_id}/messages")
 async def get_session_messages(session_id: str, db: Annotated[AsyncSession, Depends(get_db)]):
-    # Use .first() to avoid crashing if duplicates exist
     ticket = (await db.execute(
         select(SupportTicket)
         .where(SupportTicket.session_id == session_id)
@@ -65,7 +65,6 @@ async def get_session_messages(session_id: str, db: Annotated[AsyncSession, Depe
 
 @router.post("/tickets/by-session/{session_id}/messages")
 async def send_user_message(session_id: str, payload: MessageRequest, db: Annotated[AsyncSession, Depends(get_db)]):
-    # Use .first() to avoid crashing if duplicates exist
     ticket = (await db.execute(
         select(SupportTicket)
         .where(SupportTicket.session_id == session_id)
@@ -82,13 +81,31 @@ async def send_user_message(session_id: str, payload: MessageRequest, db: Annota
     return {"status": "success"}
 
 @router.get("/tickets")
-async def get_tickets(_admin: Annotated[User, Depends(require_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_tickets(
+    _admin: Annotated[User, Depends(require_admin)], 
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
     stmt = select(SupportTicket).where(SupportTicket.status == "pending").order_by(SupportTicket.created_at.desc())
     result = await db.execute(stmt)
     return result.scalars().all()
 
+# ✅ NEW ENDPOINT FIX
+@router.get("/tickets/history")
+async def get_resolved_tickets(
+    _admin: Annotated[User, Depends(require_admin)], # ✅ Fixed: use require_admin
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    # Fetch tickets where status is NOT 'pending' (i.e. resolved)
+    stmt = select(SupportTicket).where(SupportTicket.status != "pending").order_by(SupportTicket.created_at.desc())
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
 @router.patch("/tickets/{ticket_id}/resolve")
-async def resolve_ticket(ticket_id: str, _admin: Annotated[User, Depends(require_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
+async def resolve_ticket(
+    ticket_id: str, 
+    _admin: Annotated[User, Depends(require_admin)], 
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
     ticket = (await db.execute(select(SupportTicket).where(SupportTicket.id == ticket_id))).scalar_one_or_none()
     if ticket:
         ticket.status = "resolved"
@@ -96,13 +113,22 @@ async def resolve_ticket(ticket_id: str, _admin: Annotated[User, Depends(require
     return {"status": "success"}
 
 @router.get("/tickets/{ticket_id}/messages")
-async def get_ticket_messages(ticket_id: str, _admin: Annotated[User, Depends(require_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_ticket_messages(
+    ticket_id: str, 
+    _admin: Annotated[User, Depends(require_admin)], 
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
     stmt = select(SupportMessage).where(SupportMessage.ticket_id == ticket_id).order_by(SupportMessage.created_at.asc())
     result = await db.execute(stmt)
     return result.scalars().all()
 
 @router.post("/tickets/{ticket_id}/messages")
-async def send_admin_message(ticket_id: str, payload: MessageRequest, _admin: Annotated[User, Depends(require_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
+async def send_admin_message(
+    ticket_id: str, 
+    payload: MessageRequest, 
+    _admin: Annotated[User, Depends(require_admin)], 
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
     ticket = (await db.execute(select(SupportTicket).where(SupportTicket.id == ticket_id))).scalar_one_or_none()
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found.")
@@ -111,4 +137,36 @@ async def send_admin_message(ticket_id: str, payload: MessageRequest, _admin: An
     db.add(msg)
     await db.commit()
     await manager.broadcast(f"support_{ticket.session_id}", {"event": "message", "data": payload.model_dump()})
+    return {"status": "success"}
+
+
+@router.patch("/tickets/by-session/{session_id}/read")
+async def mark_session_messages_read(session_id: str, db: Annotated[AsyncSession, Depends(get_db)]):
+    # 1. Find the ticket
+    ticket = (await db.execute(
+        select(SupportTicket)
+        .where(SupportTicket.session_id == session_id)
+        .order_by(SupportTicket.created_at.desc())
+    )).scalars().first()
+    
+    if not ticket:
+        return {"status": "no ticket"}
+
+    # 2. Update all unread 'user' messages in this ticket
+    stmt = select(SupportMessage).where(
+        SupportMessage.ticket_id == ticket.id,
+        SupportMessage.sender == 'user',
+        SupportMessage.read_at.is_(None)
+    )
+    messages = (await db.execute(stmt)).scalars().all()
+    
+    if messages:
+        now = datetime.utcnow()
+        for msg in messages:
+            msg.read_at = now
+        await db.commit()
+        
+        # 3. Broadcast to the user that admin read their messages
+        await manager.broadcast(f"support_{session_id}", {"event": "messages_read"})
+        
     return {"status": "success"}

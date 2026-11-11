@@ -12,3 +12,4 @@ class SupportMessage(Base):
     sender: Mapped[str] = mapped_column(String(10), nullable=False) # 'user' or 'admin'
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=text("CURRENT_TIMESTAMP"), nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

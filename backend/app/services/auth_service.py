@@ -1,12 +1,7 @@
 """
 Authentication business logic — signup, login, and user lookups.
-
-This module knows about the database and domain rules. It never touches
-HTTP. Errors are raised as subclasses of `AppError` and translated by
-the global exception handler in `main.py`.
 """
-
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -24,39 +19,37 @@ from app.models.wallet import Wallet
 
 class PhoneAlreadyRegisteredError(ConflictError):
     """Raised when a signup attempts to reuse an existing phone number."""
-
     code: str = "phone_already_registered"
-
     def __init__(self, phone: str) -> None:
         super().__init__(
             message="That phone number is already registered.",
             context={"phone": phone},
         )
 
+class EmailAlreadyRegisteredError(ConflictError):
+    """Raised when a signup attempts to reuse an existing email."""
+    code: str = "email_already_registered"
+    def __init__(self, email: str) -> None:
+        super().__init__(
+            message="That email address is already registered.",
+            context={"email": email},
+        )
 
 class InvalidCredentialsError(AuthenticationError):
-    """Raised when a login attempt fails on phone or password."""
-
+    """Raised when a login attempt fails on phone, email, or password."""
     code: str = "invalid_credentials"
-
     def __init__(self) -> None:
-        super().__init__(message="Invalid phone number or password.")
-
+        super().__init__(message="Invalid email, phone number, or password.")
 
 class InactiveAccountError(AuthorizationError):
     """Raised when a disabled account attempts to authenticate."""
-
     code: str = "inactive_account"
-
     def __init__(self) -> None:
         super().__init__(message="This account is inactive.")
 
-
 class WalletNotFoundError(NotFoundError):
     """Raised when a user exists but has no wallet row (data corruption)."""
-
     code: str = "wallet_not_found"
-
     def __init__(self, user_id: str) -> None:
         super().__init__(
             message="Wallet not found for user.",
@@ -67,51 +60,21 @@ class WalletNotFoundError(NotFoundError):
 # ---------- Lookups ----------
 
 async def get_user_by_phone(db: AsyncSession, phone: str) -> User | None:
-    """
-    Fetch a user by normalized phone number.
-
-    Args:
-        db: Active async database session.
-        phone: Normalized phone (234-prefixed, digits only).
-
-    Returns:
-        The `User` instance, or None if no match exists.
-    """
     statement = select(User).where(User.phone == phone)
     result = await db.execute(statement)
     return result.scalar_one_or_none()
 
+async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
+    statement = select(User).where(User.email == email)
+    result = await db.execute(statement)
+    return result.scalar_one_or_none()
 
 async def get_user_by_id(db: AsyncSession, user_id: str) -> User | None:
-    """
-    Fetch a user by id.
-
-    Args:
-        db: Active async database session.
-        user_id: The user's UUID as a string.
-
-    Returns:
-        The `User` instance, or None if no match exists.
-    """
     statement = select(User).where(User.id == user_id)
     result = await db.execute(statement)
     return result.scalar_one_or_none()
 
-
 async def get_wallet_for_user(db: AsyncSession, user_id: str) -> Wallet:
-    """
-    Fetch the wallet owned by a given user.
-
-    Args:
-        db: Active async database session.
-        user_id: The owning user's UUID as a string.
-
-    Returns:
-        The `Wallet` instance.
-
-    Raises:
-        WalletNotFoundError: If no wallet exists for the user.
-    """
     statement = select(Wallet).where(Wallet.user_id == user_id)
     result = await db.execute(statement)
     wallet: Wallet | None = result.scalar_one_or_none()
@@ -125,35 +88,28 @@ async def get_wallet_for_user(db: AsyncSession, user_id: str) -> Wallet:
 async def signup(
     db: AsyncSession,
     *,
-    phone: str,
+    phone: str | None = None,  # ✅ Fixed syntax error here (removed stray comma)
     full_name: str,
     password: str,
     role: str,
     email: str | None = None,
 ) -> tuple[User, Wallet]:
-    """
-    Register a new user and provision their wallet atomically.
+    
+    # 1. Check if phone exists (only if provided)
+    if phone:
+        existing_user: User | None = await get_user_by_phone(db, phone)
+        if existing_user is not None:
+            raise PhoneAlreadyRegisteredError(phone=phone)
 
-    Args:
-        db: Active async database session.
-        phone: Normalized Nigerian phone number.
-        full_name: User's display name.
-        password: Plaintext password (hashed before storage).
-        role: Either 'buyer' or 'rider'.
-        email: Optional email address.
+    # 2. Check if email exists (only if provided)
+    if email:
+        existing_email_user: User | None = await get_user_by_email(db, email)
+        if existing_email_user is not None:
+            raise EmailAlreadyRegisteredError(email=email)
 
-    Returns:
-        A tuple of (User, Wallet) ready for serialization.
-
-    Raises:
-        PhoneAlreadyRegisteredError: If the phone number is already taken.
-    """
-    existing_user: User | None = await get_user_by_phone(db, phone)
-    if existing_user is not None:
-        raise PhoneAlreadyRegisteredError(phone=phone)
-
+    # 3. Create the user
     user: User = User(
-        phone=phone,
+        phone=phone, # Can be None now
         full_name=full_name,
         email=email,
         password_hash=hash_password(password),
@@ -162,6 +118,7 @@ async def signup(
     db.add(user)
     await db.flush()  # assigns user.id
 
+    # 4. Create the wallet
     wallet: Wallet = Wallet(user_id=user.id)
     db.add(wallet)
     await db.flush()
@@ -172,30 +129,28 @@ async def signup(
     return user, wallet
 
 
-async def authenticate(
-    db: AsyncSession,
-    *,
-    phone: str,
-    password: str,
-) -> User:
-    """
-    Verify credentials and return the matching user.
+async def authenticate(db: AsyncSession, identifier: str, password: str) -> User:
+    # 1. Normalize phone number (handles 080..., +234..., 234...)
+    normalized_phone = identifier.strip().replace(" ", "").replace("-", "")
+    if normalized_phone.startswith("+"):
+        normalized_phone = normalized_phone[1:]
+    if normalized_phone.startswith("0"):
+        normalized_phone = "234" + normalized_phone[1:]
 
-    Args:
-        db: Active async database session.
-        phone: Normalized Nigerian phone number.
-        password: Plaintext password to verify.
+    # 2. Check if the identifier matches the email OR the phone
+    result = await db.execute(
+        select(User).where(
+            or_(
+                User.email == identifier,
+                User.phone == identifier,
+                User.phone == normalized_phone
+            )
+        )
+    )
+    user = result.scalars().first()
 
-    Returns:
-        The authenticated `User`.
-
-    Raises:
-        InvalidCredentialsError: If the phone/password combination is wrong.
-        InactiveAccountError: If the account exists but is disabled.
-    """
-    user: User | None = await get_user_by_phone(db, phone)
-    if user is None or not verify_password(password, user.password_hash):
+    # 3. Check if user exists AND password is correct
+    if not user or not verify_password(password, user.password_hash):
         raise InvalidCredentialsError()
-    if not user.is_active:
-        raise InactiveAccountError()
+
     return user

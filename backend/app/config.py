@@ -96,6 +96,12 @@ class Settings(BaseSettings):
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
+    
+    # ✅ Add these three lines for the OTP flow
+    RESEND_API_KEY: str = ""
+    ARKESEL_API_KEY: str = ""
+    ARKESEL_SENDER_ID: str = "DeliveryApp"
+    
 
     @field_validator("SECRET_KEY", "QR_SECRET_SALT")
     @classmethod
