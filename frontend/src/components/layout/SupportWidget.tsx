@@ -1,25 +1,34 @@
 import { useState, useRef, useEffect, type SyntheticEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { askSupport, type SupportSource } from '@/api/support';
+import { askSupport, type SupportSource, type SupportActionButton } from '@/api/support';
 import { apiClient } from '@/api/client'; 
-// ✅ Added Check and CheckCheck
 import { Loader2, Send, Bot, User, MessageSquare, X, BookOpen, UserRound, Check, CheckCheck } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
+
+const SUGGESTIONS = [
+  "Where is my order?",
+  "How do I withdraw earnings?",
+  "How do I top up my wallet?",
+  "How do I update my profile?",
+  "Talk to a human agent"
+];
 
 interface ChatMessage {
   role: 'user' | 'assistant' | 'human_admin';
   content: string;
   sources?: SupportSource[];
-  read_at?: string | null; // ✅ Added read_at
+  read_at?: string | null; 
+  action?:  SupportActionButton | null; 
 }
 
 export function SupportWidget() {
   const location = useLocation();
   const { user } = useAuth();
+  const navigate = useNavigate(); // ✅ FIXED: Moved inside the component!
   
   if (location.pathname.startsWith('/admin') || user?.role?.toLowerCase() === 'admin') {
     return null;
@@ -58,7 +67,7 @@ export function SupportWidget() {
       const history = res.data.map((m: any) => ({
         role: m.sender === 'admin' ? 'human_admin' : 'user',
         content: m.content,
-        read_at: m.read_at // ✅ Pass read_at from DB
+        read_at: m.read_at 
       }));
       setMessages(prev => [...prev.slice(0, 2), ...history]);
     }).catch(() => {});
@@ -76,7 +85,6 @@ export function SupportWidget() {
         setMessages((prev) => [...prev, { role: 'human_admin', content: payload.data.content }]);
       }
       
-      // ✅ Listen for the read event and update ticks
       if (payload.event === 'messages_read') {
         setMessages((prev) => 
           prev.map(m => m.role === 'user' ? { ...m, read_at: new Date().toISOString() } : m)
@@ -113,7 +121,14 @@ export function SupportWidget() {
     setLoading(true);
     try {
       const res = await askSupport({ question: userMessage, session_id: sessionId, role: user?.role || 'guest' });
-      setMessages((prev) => [...prev, { role: 'assistant', content: res.answer, sources: res.sources }]);
+      
+      // ✅ FIXED: Pass the action to the message state
+      setMessages((prev) => [...prev, { 
+        role: 'assistant', 
+        content: res.answer, 
+        sources: res.sources,
+        action: res.action 
+      }]);
       
       if (res.escalated) {
         setIsHumanMode(true);
@@ -139,8 +154,10 @@ export function SupportWidget() {
 
   return (
     <>
-      <button onClick={() => setIsOpen(true)} className="fixed bottom-6 right-6 z-40 bg-primary hover:bg-primary-hover text-white p-4 rounded-full shadow-2xl transition-transform hover:scale-105 flex items-center justify-center">
-        <MessageSquare className="w-6 h-6" />
+      <button 
+        onClick={() => setIsOpen(true)} 
+        className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 bg-primary hover:bg-primary-hover text-white p-4 rounded-full shadow-2xl transition-transform hover:scale-105 flex items-center justify-center">
+       <MessageSquare className="w-6 h-6" />
       </button>
 
       {isOpen && (
@@ -167,8 +184,21 @@ export function SupportWidget() {
                     <div className={cn("px-4 py-3 rounded-2xl text-sm", msg.role === 'user' ? "bg-primary text-white rounded-tr-sm" : msg.role === 'human_admin' ? "bg-green-50 dark:bg-green-900/30 border border-green-200 text-green-900 dark:text-green-100 rounded-tl-sm" : "bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-50 rounded-tl-sm shadow-sm")}>
                       {msg.content}
                     </div>
+
+                    {/* ✅ ADDED: AI Action Button */}
+                    {msg.action && (
+                      <button
+                        onClick={() => {
+                          setIsOpen(false);
+                          navigate(msg.action!.path);
+                        }}
+                        className="mt-2 text-xs font-semibold bg-primary text-white px-3 py-1.5 rounded-full hover:bg-primary-hover transition-colors shadow-sm block"
+                      >
+                        {msg.action.label} →
+                      </button>
+                    )}
                     
-                                        {/* ✅ Read Receipts for User Messages */}
+                    {/* ✅ Read Receipts for User Messages */}
                     {msg.role === 'user' && isHumanMode && (
                       <div className="flex justify-end mt-1 pr-1">
                         {msg.read_at ? (
@@ -184,7 +214,7 @@ export function SupportWidget() {
                     )}
 
                     {msg.sources && msg.sources.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-1.5 mt-2">
                         {msg.sources.map((src, i) => (
                           <span key={i} className="flex items-center gap-1 bg-gray-100 dark:bg-zinc-800/80 px-2 py-1 rounded-md text-[10px] text-gray-500 border border-gray-200 dark:border-zinc-700">
                             <BookOpen className="w-3 h-3" /> {src.title}
@@ -205,6 +235,20 @@ export function SupportWidget() {
                     <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
                     <span className="text-sm text-gray-500">Thinking...</span>
                   </div>
+                </div>
+              )}
+
+              {messages.length === 1 && !loading && !isHumanMode && (
+                <div className="flex flex-wrap gap-2 mt-4">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      onClick={() => setInput(suggestion)}
+                      className="px-3 py-1.5 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-full text-xs text-gray-600 dark:text-gray-300 hover:border-primary hover:text-primary transition-colors"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>

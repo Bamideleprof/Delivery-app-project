@@ -38,12 +38,6 @@ export function BuyerDashboard() {
           <div className="flex items-center gap-2 mt-1">
             {user && <Badge color="orange">{getRoleLabel(user.role)}</Badge>}
             
-            {/* ✅ ADDED PROFILE LINK HERE */}
-            <Link to="/profile" className="text-sm text-gray-500 hover:text-primary transition-colors">
-              Profile
-            </Link>
-            <span className="text-gray-300 dark:text-zinc-700">|</span>
-
             <button onClick={logout} className="text-sm text-gray-500 hover:text-red-500 transition-colors">
               Log out
             </button>

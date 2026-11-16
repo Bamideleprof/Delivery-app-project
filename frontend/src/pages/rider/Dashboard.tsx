@@ -123,7 +123,6 @@ export function RiderDashboard() {
       
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          {/* ✅ FIXED: Used user?.full_name here so 'user' is no longer unused */}
           <h1 className="text-2xl md:text-3xl font-bold">
             Welcome{user?.full_name ? `, ${user.full_name}` : ', Rider'}
           </h1>
@@ -143,17 +142,10 @@ export function RiderDashboard() {
             <Power className="w-4 h-4" />
             {profile.is_online ? 'Go Offline' : 'Go Online'}
           </Button>
-          
-          {/* ✅ FIXED: Added Profile link next to Log out */}
-          <div className="flex items-center gap-2">
-            <Link to="/profile" className="text-sm text-gray-500 hover:text-primary transition-colors">
-              Profile
-            </Link>
-            <span className="text-gray-300 dark:text-zinc-700">|</span>
-            <button onClick={logout} className="text-sm text-gray-500 hover:text-red-500 transition-colors">
-              Log out
-            </button>
-          </div>
+            
+          <button onClick={logout} className="text-sm text-gray-500 hover:text-red-500 transition-colors">
+            Log out
+          </button>
         </div>
       </div>
 
@@ -209,17 +201,25 @@ export function RiderDashboard() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {availableOrders.map(order => (
-              <Card key={order.id} className="flex flex-col">
-                <div className="flex justify-between items-start mb-2">
-                  <p className="font-bold">{order.order_code}</p>
-                  <p className="font-bold text-primary">₦{Number(order.proposed_price).toLocaleString()}</p>
-                </div>
-                <p className="text-sm text-gray-600 mb-1"><strong>From:</strong> {order.pickup_address}</p>
-                <p className="text-sm text-gray-600 mb-4"><strong>To:</strong> {order.dropoff_address}</p>
-                <Button className="mt-auto w-full" onClick={() => handleAccept(order.id)}>Accept Order</Button>
-              </Card>
-            ))}
+            {/* ✅ UPDATED: Order-Wise Payout Visibility */}
+            {availableOrders.map(order => {
+              const riderPayout = Number(order.proposed_price) * 0.80; 
+
+              return (
+                <Card key={order.id} className="flex flex-col">
+                  <div className="flex justify-between items-start mb-2">
+                    <p className="font-bold">{order.order_code}</p>
+                    <div className="text-right">
+                      <p className="font-bold text-gray-500 line-through text-sm">₦{Number(order.proposed_price).toLocaleString()}</p>
+                      <p className="font-bold text-green-600 text-lg">You earn: ₦{riderPayout.toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <p className="text-sm text-gray-600 mb-1"><strong>From:</strong> {order.pickup_address}</p>
+                  <p className="text-sm text-gray-600 mb-4"><strong>To:</strong> {order.dropoff_address}</p>
+                  <Button className="mt-auto w-full" onClick={() => handleAccept(order.id)}>Accept Order</Button>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>

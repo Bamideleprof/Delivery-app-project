@@ -8,10 +8,12 @@ import { Modal } from '@/components/ui/Modal';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { LiveMap } from '@/components/order/LiveMap';
 import { getOrder, cancelOrder, disputeOrder, confirmOrder, acceptPrice, payOrder, rateRider } from '@/api/orders';
-import { extractErrorMessage } from '@/api/client';
+import { extractErrorMessage, apiClient } from '@/api/client'; // ✅ Added apiClient
 import type { Order } from '@/types/order';
-import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, XCircle, CheckCircle2, CreditCard, Star } from 'lucide-react';
+import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, XCircle, CheckCircle2, CreditCard, Star, Clock } from 'lucide-react';
 import { ChatPanel } from '@/components/order/ChatPanel';
+import { OrderTimeline } from '@/components/order/OrderTimeline';
+import { useQuery } from '@tanstack/react-query';
 
 export function OrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +42,17 @@ export function OrderDetail() {
       .catch(() => setError('Order not found'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  // ✅ FIXED: Moved useQuery AFTER the loading checks, using order?.id
+  const { data: etaData } = useQuery({
+    queryKey: ['order-eta', order?.id],
+    queryFn: async () => {
+      const { data } = await apiClient.get(`/orders/${order?.id}/eta`);
+      return data;
+    },
+    enabled: !!order && (order.status === 'picked_up' || order.status === 'in_transit'),
+    refetchInterval: 60000, // Update every minute
+  });
 
   const handleCancel = async () => {
     if (!id) return;
@@ -103,7 +116,7 @@ export function OrderDetail() {
     } catch (err: any) { 
       const msg = extractErrorMessage(err);
       if (msg.includes('already rated')) {
-        setHasRated(true); // Fix state if it was out of sync
+        setHasRated(true);
       } else {
         toast.error(msg); 
       }
@@ -120,23 +133,43 @@ export function OrderDetail() {
   const canDispute = ['paid', 'picked_up', 'in_transit', 'disputed'].includes(order.status);
   const canConfirm = order.status === 'in_transit' && order.rider_marked_arrived_at;
   const canRate = ['delivered', 'completed'].includes(order.status);
-
+  
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-6 relative">
       <button onClick={() => navigate('/buyer')} className="flex items-center text-sm text-gray-500 hover:text-primary transition-colors">
         <ChevronLeft className="w-4 h-4 mr-1" /> Back to Dashboard
       </button>
 
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col md:flex-row items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-3">
             Order {order.order_code}
             <OrderStatusBadge status={order.status} />
           </h1>
-          <p className="text-sm text-gray-500 mt-1">Created {format(new Date(order.created_at), 'MMM d, yyyy • h:mm a')}</p>
+          {etaData?.eta_minutes && (
+           <div className="flex items-center gap-2 bg-primary/10 text-primary px-3 py-1.5 rounded-full font-semibold text-sm mt-2 w-fit">
+             <Clock className="w-4 h-4" />
+             Arriving in ~{etaData.eta_minutes} mins
+           </div>
+          )}
+          <p className="text-sm text-gray-500 mt-2">Created {format(new Date(order.created_at), 'MMM d, yyyy • h:mm a')}</p>
         </div>
         <p className="text-2xl font-bold">₦{Number(order.proposed_price).toLocaleString()}</p>
       </div>
+
+      {/* ✅ Kept only one Timeline here */}
+      <OrderTimeline currentStatus={order.status} />
+
+      {/* ✅ Add this here */}
+      {etaData?.eta_minutes && etaData.eta_minutes <= 10 && order.status === 'in_transit' && (
+        <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl flex items-center gap-3 shadow-sm animate-pulse mt-4">
+          <Navigation className="w-5 h-5 text-green-600 shrink-0" />
+          <div>
+            <p className="font-bold">Your rider is nearby!</p>
+            <p className="text-sm">They are estimated to arrive in {etaData.eta_minutes} minutes. Please be ready to receive your package.</p>
+          </div>
+        </div>
+      )}
 
       {['paid', 'picked_up', 'in_transit'].includes(order.status) && (
         <div className="space-y-2">
@@ -176,10 +209,11 @@ export function OrderDetail() {
       </Card>
 
       <div className="space-y-2 mt-6">
-        <h3 className="font-semibold text-lg">Chat with Customer</h3>
+        {/* ✅ Changed to Rider since this is buyer's view */}
+        <h3 className="font-semibold text-lg">Chat with Rider</h3>
         <ChatPanel orderId={order.id} />
       </div>
-      {/* Star rating */}
+      
       {canRate && !hasRated && (
         <Card className="text-center py-6 bg-primary-light/30 border-primary/20">
           <h3 className="font-bold text-lg mb-1">How was your delivery?</h3>
@@ -189,7 +223,6 @@ export function OrderDetail() {
               <button
                 key={star}
                 onClick={() => {
-                  // If clicking the already selected star, unselect it (set to 0)
                   if (rating === star) {
                     setRating(0);
                   } else {
@@ -245,7 +278,6 @@ export function OrderDetail() {
         )}
       </div>
 
-      {/* CANCEL MODAL */}
       <Modal isOpen={showCancelModal} onClose={() => setShowCancelModal(false)} title="Cancel Order?">
         <p className="text-gray-500 mb-6">Are you sure you want to cancel this delivery? This action cannot be undone.</p>
         <div className="flex gap-3">
@@ -254,7 +286,6 @@ export function OrderDetail() {
         </div>
       </Modal>
 
-      {/* DISPUTE MODAL */}
       <Modal isOpen={showDisputeModal} onClose={() => setShowDisputeModal(false)} title="Report an Issue">
         <p className="text-sm text-gray-500 mb-4">Describe what went wrong. Support will review it.</p>
         <textarea 

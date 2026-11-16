@@ -12,10 +12,16 @@ export interface SupportSource {
   category: string;
 }
 
+export interface SupportActionButton {
+  label: string;
+  path: string;
+}
+
 export interface SupportAskResponse {
   answer: string;
   escalated: boolean;
   sources: SupportSource[];
+  action?: SupportActionButton | null;
 }
 
 export async function askSupport(payload: SupportAskPayload): Promise<SupportAskResponse> {

@@ -21,6 +21,7 @@ import {
 import { extractErrorMessage } from '@/api/client';
 import type { Order } from '@/types/order';
 import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, Hourglass, Camera } from 'lucide-react';
+import { OrderTimeline } from '@/components/order/OrderTimeline';
 
 export function ActiveDelivery() {
   const { id } = useParams<{ id: string }>();
@@ -136,6 +137,9 @@ export function ActiveDelivery() {
         </div>
         <p className="text-xl font-bold text-primary">₦{Number(order.agreed_price || order.proposed_price).toLocaleString()}</p>
       </div>
+
+      {/* ✅ ADD THE TIMELINE HERE */}
+      <OrderTimeline currentStatus={order.status} />
 
       <LiveMap orderId={order.id} isRider={true} />
 

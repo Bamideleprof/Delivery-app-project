@@ -63,7 +63,7 @@ export function extractErrorMessage(err: any): string {
   if (!err) return 'Something went wrong';
   if (typeof err === 'string') return err;
 
-  // FastAPI Validation Errors (422)
+  // 1. Check FastAPI Validation Errors (422)
   if (err.response?.data?.detail) {
     const detail = err.response.data.detail;
     if (Array.isArray(detail)) {
@@ -74,8 +74,24 @@ export function extractErrorMessage(err: any): string {
     if (typeof detail === 'string') return detail;
   }
 
-  // Standard Axios errors
+  // 2. Check if the backend sends a custom 'message' or 'error' field
   if (err.response?.data?.message) return err.response.data.message;
+  if (err.response?.data?.error) return err.response.data.error;
+
+  // 3. Fallback to specific Axios network errors
+  if (err.code === 'ERR_NETWORK') {
+    return 'Cannot connect to the server. Please check your internet connection.';
+  }
+
+   // 4. If it's a generic 401 from Axios, translate it
+  if (err.response?.status === 401) {
+    return 'Invalid email/phone or password.';
+  }
+  if (err.response?.status === 429) {
+    return 'Too many attempts. Please wait a minute and try again.';
+  }
+
+  // 5. Final fallback
   if (err.message) return err.message;
   
   return 'An unexpected error occurred';

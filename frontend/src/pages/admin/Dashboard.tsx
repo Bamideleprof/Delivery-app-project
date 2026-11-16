@@ -9,7 +9,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { OrderStatusBadge } from '@/components/order/OrderStatusBadge';
 import { SupportChatModal } from '@/components/admin/SupportChatModal';
-import { apiClient } from '@/api/client'; // ✅ Added to fetch history
+import { apiClient } from '@/api/client';
 import { 
   getPendingRiders, approveRider, rejectRider, getDisputeSummary,
   getAllAdminOrders, getAdminDisputes, resolveDispute, getOrderMessages, getOnlineRiders,
@@ -21,15 +21,19 @@ import type { Order } from '@/types/order';
 import { format } from 'date-fns';
 import { Check, X, ShieldAlert, UserCheck, Package, BarChart3, Users, Wallet, Ban, Search, MessageSquare, MapPin, Sparkles, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useSearchParams } from 'react-router-dom';
 
 type Tab = 'analytics' | 'riders' | 'orders' | 'disputes' | 'users' | 'support' | 'map';
 
 export function AdminDashboard() {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>('analytics');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = (searchParams.get('tab') as Tab) || 'analytics';
+  const setActiveTab = (tab: Tab) => setSearchParams({ tab });
   
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [riders, setRiders] = useState<RiderProfile[]>([]);
+  const [approvedRiders, setApprovedRiders] = useState<AdminUser[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [disputes, setDisputes] = useState<Order[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -66,11 +70,8 @@ export function AdminDashboard() {
   // Chat States
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [orderChat, setOrderChat] = useState<{ order: Order, messages: OrderMessage[] } | null>(null);
-  
-  // ✅ NEW: Sub-tab state for Support
   const [supportTab, setSupportTab] = useState<'active' | 'history'>('active');
 
-  // Play beep sound
   const playBeep = () => {
     try {
       const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -89,12 +90,10 @@ export function AdminDashboard() {
     } catch (e) {}
   };
    
-  // Data Notifications & Fetching
   const loadData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
       
-      // 1. Dispute Notifications
       const disputeRes = await getAdminDisputes();
       const openDisputes = disputeRes.items.filter(d => !d.dispute_resolved_at);
       const currentDisputeCount = openDisputes.length;
@@ -106,7 +105,6 @@ export function AdminDashboard() {
       prevDisputeCount.current = currentDisputeCount;
       setDisputeCount(currentDisputeCount);
 
-      // 2. Support Ticket Notifications (Always fetch pending for the badge count)
       const pendingTickets = await getSupportTickets();
       if (pendingTickets.length > prevTicketCount.current && prevTicketCount.current !== 0) {
         playBeep();
@@ -115,7 +113,6 @@ export function AdminDashboard() {
       prevTicketCount.current = pendingTickets.length;
       setTicketCount(pendingTickets.length);
 
-      // 3. Order Notifications
       const ordersRes = await getAllAdminOrders();
       if (ordersRes.total > prevOrderCount.current && prevOrderCount.current !== 0) {
         const diff = ordersRes.total - prevOrderCount.current;
@@ -125,7 +122,6 @@ export function AdminDashboard() {
       }
       prevOrderCount.current = ordersRes.total;
 
-      // 4. Load active tab data
       if (activeTab === 'analytics') {
         setAnalytics(await getAnalytics());
       }
@@ -134,6 +130,8 @@ export function AdminDashboard() {
       }
       else if (activeTab === 'orders') {
         setOrders(ordersRes.items);
+        const allUsers = await getUsers();
+        setApprovedRiders(allUsers.filter(u => u.role === 'rider' && u.is_active));
       }
       else if (activeTab === 'disputes') {
         setDisputes(disputeRes.items);
@@ -142,7 +140,6 @@ export function AdminDashboard() {
         setUsers(await getUsers(searchQuery));
       }
       else if (activeTab === 'support') {
-        // ✅ Load based on the Support Sub-Tab
         if (supportTab === 'active') {
           setTickets(pendingTickets);
         } else {
@@ -160,8 +157,6 @@ export function AdminDashboard() {
     }
   };
 
-  // Initial load and polling every 30 seconds
-  // ✅ Added supportTab to dependencies so it refetches when the user clicks the sub-tab
   useEffect(() => {
     loadData();
     const interval = setInterval(() => loadData(true), 30000);
@@ -252,7 +247,6 @@ export function AdminDashboard() {
         <Button variant="outline" size="sm" onClick={logout}>Log out</Button>
       </div>
 
-      {/* Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 border-b border-gray-200 dark:border-zinc-800">
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} icon={<BarChart3 className="w-4 h-4" />} label="Analytics" />
         <TabButton active={activeTab === 'riders'} onClick={() => setActiveTab('riders')} icon={<UserCheck className="w-4 h-4" />} label="Pending Riders" />
@@ -282,11 +276,8 @@ export function AdminDashboard() {
         <div className="text-center py-10 text-gray-500">Loading...</div>
       ) : (
         <>
-          {/* ... ALL OTHER TABS (Analytics, Riders, Orders, Disputes, Users, Map) STAY THE SAME ... */}
-          
           {/* ANALYTICS TAB */}
           {activeTab === 'analytics' && analytics && (
-             /* ... existing code ... */
              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <Card className="bg-primary text-white border-0">
                 <div className="flex items-center gap-3 mb-2 opacity-80">
@@ -321,7 +312,6 @@ export function AdminDashboard() {
 
           {/* RIDERS TAB */}
           {activeTab === 'riders' && (
-             /* ... existing code ... */
              <div className="grid gap-4 md:grid-cols-2">
               {riders.length === 0 ? <p className="text-gray-500">No pending applications.</p> : riders.map(r => (
                 <Card key={r.id} className="space-y-4">
@@ -341,47 +331,84 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ORDERS TAB */}
+          {/* ✅ UPDATED: ORDERS TAB WITH SLA BREACH ALERTS */}
           {activeTab === 'orders' && (
-             /* ... existing code ... */
              <div className="space-y-3">
-              {orders.map(o => (
-                <Card key={o.id} className="flex items-center justify-between p-4">
-                  <div>
-                    <p className="font-bold">{o.order_code}</p>
-                    <p className="text-xs text-gray-500">{format(new Date(o.created_at), 'MMM d, h:mm a')}</p>
-                  </div>
-                  <div className="flex items-center gap-4 text-right">
+              {orders.map(o => {
+                // Check if order is older than 2 hours AND still in transit
+                const hoursOld = (new Date().getTime() - new Date(o.created_at).getTime()) / 36e5;
+                const isBreached = hoursOld > 2 && o.status === 'in_transit';
+
+                return (
+                  <Card key={o.id} className={cn("flex flex-col md:flex-row md:items-center justify-between p-4 gap-4", isBreached ? "border-red-500 border-2 shadow-red-100" : "")}>
                     <div>
-                      <OrderStatusBadge status={o.status} />
-                      <p className="font-semibold mt-1">₦{Number(o.proposed_price).toLocaleString()}</p>
+                      <p className="font-bold flex items-center gap-2">
+                        {o.order_code}
+                        {isBreached && (
+                          <span className="bg-red-100 text-red-700 text-xs px-2 py-0.5 rounded-full animate-pulse">
+                            SLA Breached!
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-gray-500">{format(new Date(o.created_at), 'MMM d, h:mm a')}</p>
                     </div>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        try {
-                          const msgs = await getOrderMessages(o.id);
-                          setOrderChat({ order: o, messages: msgs });
-                        } catch (err: any) {
-                          console.error("Failed to load order chat:", err);
-                          toast.error("Could not load chat. The order may have no messages.");
-                          setOrderChat({ order: o, messages: [] });
-                        }
-                      }}
-                    >
-                      <MessageSquare className="w-4 h-4 mr-1" /> View Chat
-                    </Button>
-                  </div>
-                </Card>
-              ))}
+                    
+                    <div className="flex flex-col md:flex-row md:items-center gap-4 text-right">
+                      <div>
+                        <OrderStatusBadge status={o.status} />
+                        <p className="font-semibold mt-1">₦{Number(o.proposed_price).toLocaleString()}</p>
+                      </div>
+
+                      {/* Assign Rider Dropdown */}
+                      <div className="flex items-center gap-2">
+                        {!o.rider_id && ['requested', 'negotiating', 'agreed'].includes(o.status) && (
+                          <select 
+                            className="text-xs border rounded p-2 dark:bg-zinc-800 dark:border-zinc-700 outline-none focus:border-primary cursor-pointer"
+                            onChange={async (e) => {
+                              if (!e.target.value) return;
+                              try {
+                                await apiClient.post(`/admin/orders/${o.id}/assign/${e.target.value}`);
+                                toast.success('Rider assigned successfully!');
+                                loadData(); 
+                              } catch (err) {
+                                toast.error('Failed to assign rider');
+                              }
+                            }}
+                          >
+                            <option value="">Assign Rider...</option>
+                            {approvedRiders.map(r => (
+                              <option key={r.id} value={r.id}>{r.full_name}</option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          try {
+                            const msgs = await getOrderMessages(o.id);
+                            setOrderChat({ order: o, messages: msgs });
+                          } catch (err: any) {
+                            console.error("Failed to load order chat:", err);
+                            toast.error("Could not load chat. The order may have no messages.");
+                            setOrderChat({ order: o, messages: [] });
+                          }
+                        }}
+                      >
+                        <MessageSquare className="w-4 h-4 mr-1" /> View Chat
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              })}
             </div>
           )}
 
           {/* DISPUTES TAB */}
           {activeTab === 'disputes' && (
-             /* ... existing code ... */
              <div className="space-y-4">
               {disputes.length === 0 ? <p className="text-gray-500">No dispute records found.</p> : disputes.map(o => {
                 const isResolved = o.dispute_resolved_at !== null;
@@ -453,10 +480,9 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ✅ UPDATED: SUPPORT TAB WITH SUB-TABS */}
+          {/* SUPPORT TAB */}
           {activeTab === 'support' && (
             <div className="space-y-4">
-              {/* Sub-tabs for Active vs History */}
               <div className="flex gap-4 border-b border-gray-200 dark:border-zinc-800 pb-2">
                 <button
                   onClick={() => setSupportTab('active')}
@@ -480,7 +506,6 @@ export function AdminDashboard() {
                 </button>
               </div>
 
-              {/* Ticket List */}
               {tickets.length === 0 ? (
                 <p className="text-gray-500 py-4">
                   {supportTab === 'active' ? 'No pending support tickets.' : 'No resolved tickets found.'}
@@ -532,7 +557,6 @@ export function AdminDashboard() {
 
           {/* USERS TAB */}
           {activeTab === 'users' && (
-            /* ... existing code ... */
             <div className="space-y-4">
               <form onSubmit={handleSearchUsers} className="flex gap-2 max-w-md">
                 <div className="relative flex-1">
@@ -578,7 +602,6 @@ export function AdminDashboard() {
 
           {/* LIVE MAP TAB */}
           {activeTab === 'map' && (
-            /* ... existing code ... */
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <h2 className="text-lg font-bold">Online Riders ({onlineRiders.length})</h2>
@@ -686,7 +709,6 @@ export function AdminDashboard() {
       </Modal>
 
       {/* SUPPORT CHAT MODAL */}
-      {/* ✅ Passed isReadOnly based on the sub-tab */}
       <SupportChatModal 
         ticket={selectedTicket} 
         onClose={() => setSelectedTicket(null)} 

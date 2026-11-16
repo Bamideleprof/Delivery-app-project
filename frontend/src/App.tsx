@@ -30,6 +30,7 @@ const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard').then(m => ({
 const NotFound       = lazy(() => import('@/pages/NotFound').then(m => ({ default: m.NotFound })));
 const ForgotPassword = lazy(() => import('@/pages/public/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => import('@/pages/public/ResetPassword').then(m => ({ default: m.ResetPassword })));
+const Help = lazy(() => import('@/pages/Help').then(m => ({ default: m.Help })));
 
 // ─── Suspense fallback ──────────────────────────────────────────────────────
 function PageSkeleton() {
@@ -91,7 +92,8 @@ function App() {
           {/* forget and reset password  */}
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
-
+          <Route path="/support" element={<ProtectedRoute><AppShell><Help /></AppShell></ProtectedRoute>} />
+          
           {/* Catch-all, keep last */}
           <Route path="*" element={<NotFound />} />
         </Routes>

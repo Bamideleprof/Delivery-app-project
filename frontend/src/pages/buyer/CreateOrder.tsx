@@ -154,6 +154,16 @@ export function CreateOrder() {
             </div>
           </div>
 
+          <div className="pt-4 border-t border-gray-100 dark:border-zinc-800">
+           <label className="block text-sm font-medium mb-1">Schedule for later <span className="text-gray-400 font-normal">(Optional)</span></label>
+           <Input 
+             type="datetime-local" 
+             name="scheduled_for" 
+             className="w-full"
+           />
+           <p className="text-xs text-gray-500 mt-1">Leave blank for immediate delivery.</p>
+         </div>
+
           {/* UPDATED PAYMENT SECTION */}
           <div className="space-y-4 pt-4">
             <h2 className="font-semibold text-lg border-b pb-2 dark:border-zinc-800">Payment</h2>
