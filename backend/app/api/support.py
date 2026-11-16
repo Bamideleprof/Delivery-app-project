@@ -47,7 +47,7 @@ async def ask_endpoint(
         db.add(ticket)
         await db.commit()
 
-    return SupportAskResponse(answer=result["answer"], escalated=result["escalated"], sources=[SupportSource(**s) for s in result["sources"]])
+    return SupportAskResponse(answer=result["answer"], escalated=result["escalated"], sources=[SupportSource(**s) for s in result["sources"]],action=result.get("action")) # ✅ Passes the action button)
 
 @router.get("/tickets/by-session/{session_id}/messages")
 async def get_session_messages(session_id: str, db: Annotated[AsyncSession, Depends(get_db)]):

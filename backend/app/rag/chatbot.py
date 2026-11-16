@@ -7,13 +7,14 @@ Chatbot orchestrator — the RAG pipeline end to end.
 import logging
 from typing import Any, Final
 
+from app.rag import vector_store
 from app.rag import retriever
 from app.rag.generator import generate_answer, is_escalation
+from app.schemas.support import ActionButton
 
 logger = logging.getLogger(__name__)
 
 # Fallback message shown when no chunks meet the relevance threshold.
-# Slightly friendlier than the model's escalation phrase.
 _LOW_RELEVANCE_MESSAGE: Final[str] = (
     "I couldn't find a clear answer to that in our help center. "
     "Would you like me to connect you with a human agent? "
@@ -34,18 +35,14 @@ async def answer_question(
     """
     Answer a support question using the RAG pipeline.
 
-    Args:
-        question: The user's raw question.
-        top_k: Optional override for the number of chunks to retrieve.
-
     Returns:
         {
             "answer": str,
             "escalated": bool,
             "sources": [{"title": str, "category": str}],
+            "action": ActionButton | None
         }
     """
-    from app.rag import vector_store
 
     if vector_store.count() == 0:
         logger.warning("RAG index is empty — ingest the corpus first.")
@@ -53,6 +50,7 @@ async def answer_question(
             "answer": _EMPTY_INDEX_MESSAGE,
             "escalated": True,
             "sources": [],
+            "action": None
         }
 
     chunks: list[dict[str, Any]] = await retriever.retrieve(
@@ -64,6 +62,7 @@ async def answer_question(
             "answer": _LOW_RELEVANCE_MESSAGE,
             "escalated": True,
             "sources": [],
+            "action": None
         }
 
     chunk_texts: list[str] = [c["text"] for c in chunks]
@@ -79,8 +78,19 @@ async def answer_question(
         for c in chunks
     ]
 
+    # ✅ Intent detection for action buttons
+    action = None
+    lower_q = question.lower()
+    if "wallet" in lower_q or "fund" in lower_q or "top up" in lower_q:
+        action = ActionButton(label="Go to Wallet", path="/wallet")
+    elif "profile" in lower_q or "bvn" in lower_q or "kyc" in lower_q:
+        action = ActionButton(label="Update Profile", path="/profile")
+    elif "order" in lower_q and ("track" in lower_q or "where" in lower_q):
+        action = ActionButton(label="View My Orders", path="/buyer")
+
     return {
         "answer": answer,
         "escalated": escalated,
         "sources": sources,
+        "action": action  # ✅ Pass the Pydantic model back
     }

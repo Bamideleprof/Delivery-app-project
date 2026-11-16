@@ -42,6 +42,8 @@ class OrderCreateRequest(BaseModel):
     special_notes: str | None = Field(default=None, max_length=_MAX_DESCRIPTION_LENGTH)
 
     proposed_price: Decimal = Field(..., ge=_MIN_PRICE, le=_MAX_PRICE)
+    
+    scheduled_for: datetime | None = None
 
     @field_validator("recipient_phone", "pickup_contact_phone")
     @classmethod
@@ -149,6 +151,8 @@ class OrderRead(BaseModel):
     delivered_at: datetime | None
     completed_at: datetime | None
     cancelled_at: datetime | None
+    
+    scheduled_for: datetime | None = None
 
 
 class OrderReadWithQR(OrderRead):

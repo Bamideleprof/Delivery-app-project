@@ -222,6 +222,12 @@ class Order(Base):
         default=OrderStatus.REQUESTED,
         index=True,
     )
+    
+        # Customers can schedule deliveries for later instead of just "now"
+    scheduled_for: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+        )
+    
     cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled_by: Mapped[str | None] = mapped_column(
         String(36),

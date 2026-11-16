@@ -8,6 +8,7 @@ declared BEFORE the parametrised path (/{order_id}), otherwise FastAPI
 matches "/available" against "/{order_id}" and treats it as an id.
 """
 
+import httpx
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, UploadFile, File, Request, HTTPException
@@ -76,6 +77,7 @@ async def create_order_endpoint(
         item_photo_url=payload.item_photo_url,
         special_notes=payload.special_notes,
         proposed_price=payload.proposed_price,
+        scheduled_for=payload.scheduled_for,
     )
     return OrderReadWithQR.model_validate(order)
 
@@ -376,3 +378,46 @@ async def rate_order_endpoint(
 ):
     await order_service.rate_rider(db, buyer, order_id, score=payload.score, comment=payload.comment)
     return None
+
+
+@router.get("/{order_id}/eta")
+async def get_order_eta(
+    order_id: str, 
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: User = Depends(get_current_user) # Or whatever your auth dependency is
+):
+    order = await db.get(Order, order_id)
+    if not order or not order.rider_id:
+        raise HTTPException(status_code=400, detail="Rider not assigned yet")
+
+    # 1. Get Rider's current location
+    rider = (await db.execute(select(RiderProfile).where(RiderProfile.user_id == order.rider_id))).scalars().first()
+    if not rider or not rider.current_lat or not rider.current_lng:
+        return {"eta_minutes": None}
+
+    # 2. Geocode dropoff address to get lat/lng (using Nominatim)
+    async with httpx.AsyncClient() as client:
+        geo_res = await client.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": order.dropoff_address, "format": "json", "limit": 1},
+            headers={"User-Agent": "DeliveryApp/1.0"}
+        )
+        geo_data = geo_res.json()
+        if not geo_data:
+            return {"eta_minutes": None}
+        
+        dropoff_lat = geo_data[0]["lat"]
+        dropoff_lng = geo_data[0]["lon"]
+
+        # 3. Get driving time from OSRM (Free OpenStreetMap router)
+        osrm_url = f"http://router.project-osrm.org/route/v1/driving/{rider.current_lng},{rider.current_lat};{dropoff_lng},{dropoff_lat}?overview=false"
+        route_res = await client.get(osrm_url)
+        route_data = route_res.json()
+
+        if route_data.get("code") == "Ok" and route_data.get("routes"):
+            duration_seconds = route_data["routes"][0]["duration"]
+            # Add 20% buffer for motorcycle traffic in Nigeria
+            eta_minutes = int((duration_seconds / 60) * 1.2) 
+            return {"eta_minutes": eta_minutes}
+    
+    return {"eta_minutes": None}

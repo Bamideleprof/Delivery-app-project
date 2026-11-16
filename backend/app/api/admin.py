@@ -396,3 +396,18 @@ async def get_online_riders(
             "bike": r.bike_plate_number
         } for r in riders
     ]
+    
+@router.post("/orders/{order_id}/assign/{rider_id}")
+async def assign_rider_to_order(
+    order_id: str, rider_id: str, 
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_admin)
+):
+    order = await db.get(Order, order_id)
+    if not order or order.status not in ['requested', 'paid']:
+        raise HTTPException(400, "Order cannot be assigned.")
+    
+    order.rider_id = rider_id
+    order.status = 'paid' # Or 'accepted' depending on your flow
+    await db.commit()
+    return {"message": "Rider assigned successfully"}

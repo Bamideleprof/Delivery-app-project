@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import configure_logging
-from app.database import check_database_connection, dispose_engine, AsyncSessionLocal # <-- Adjust AsyncSessionLocal if needed
+from app.database import check_database_connection, dispose_engine, AsyncSessionLocal
 from app.models.settings import PlatformSettings
 
 from app.api.admin import router as admin_router
@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     logger.info("Database connection verified")
     
-    # --- NEW: Seed Platform Settings ---
+    # --- Seed Platform Settings ---
     try:
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(PlatformSettings).where(PlatformSettings.id == 1))
@@ -69,7 +69,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 logger.info("Platform settings already exist")
     except Exception as e:
         logger.error(f"Failed to seed platform settings: {e}")
-    # -----------------------------------
 
     start_scheduler()
 
@@ -101,7 +100,8 @@ app.include_router(webhooks_router)
 app.include_router(chat_router, prefix=api_prefix)
 app.include_router(support_router, prefix=api_prefix)
 app.include_router(ai_router, prefix=api_prefix)
-app.include_router(users.router, prefix="/api/v1")
+# ✅ FIXED: Changed "/api/v1" to api_prefix so it matches the rest of the app (/v1)
+app.include_router(users.router, prefix=api_prefix) 
 
 # Initialize limiter
 app.state.limiter = limiter
@@ -110,13 +110,13 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],         #settings.cors_origins_list,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], # Remember to add your Vercel URL here later
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Global exception handler — translate AppError into JSON responses
+# ✅ FIXED: Global exception handler — translates AppError into standard FastAPI "detail" format
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     logger.warning(
@@ -128,13 +128,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
     return JSONResponse(
         status_code=exc.status_code,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "context": exc.context,
-            }
-        },
+        content={"detail": exc.message}  # ✅ Uses standard "detail" key for frontend
     )
 
 # ---------- Routes ----------
