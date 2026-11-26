@@ -10,10 +10,12 @@ import { getMyOrders } from '@/api/orders';
 import { extractErrorMessage } from '@/api/client';
 import { getRoleLabel } from '@/lib/constants';
 import type { Order } from '@/types/order';
-import { PackagePlus, Inbox, RefreshCw, AlertCircle } from 'lucide-react';
+import { PackagePlus, Inbox, RefreshCw, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
 
 export function BuyerDashboard() {
   const { user, wallet, logout } = useAuth();
+  const [showBalance, setShowBalance] = useState(true);
 
   const {
     data: orders = [],
@@ -51,19 +53,34 @@ export function BuyerDashboard() {
       </header>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {/* ✅ FIXED: Wallet Card with Eye Toggle */}
         <Card className="bg-primary text-white border-0 shadow-md">
-          <p className="text-white/80 text-sm mb-1">Wallet Balance</p>
+          <div className="flex justify-between items-center mb-1">
+            <p className="text-white/80 text-sm">Wallet Balance</p>
+            <button 
+              onClick={() => setShowBalance(!showBalance)} 
+              className="text-white/80 hover:text-white transition-colors"
+              aria-label="Toggle balance visibility"
+            >
+              {showBalance ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          
           {!wallet ? (
             <div className="h-9 w-32 rounded-lg bg-white/20 animate-pulse" aria-hidden="true" />
           ) : (
-            <p className="text-3xl font-bold">₦{Number(wallet.available_balance).toLocaleString()}</p>
+            <p className="text-3xl font-bold">
+              {showBalance ? `₦${Number(wallet.available_balance).toLocaleString()}` : '₦••••••'}
+            </p>
           )}
+          
           <Link to="/wallet">
             <Button variant="outline" size="sm" className="mt-4 bg-white/10 hover:bg-white/20 text-white border-0">
               Top Up / View Wallet
             </Button>
           </Link>
         </Card>
+        
         <Card>
           <p className="text-gray-500 dark:text-gray-400 text-sm mb-1">Total Orders</p>
           {isLoading ? (

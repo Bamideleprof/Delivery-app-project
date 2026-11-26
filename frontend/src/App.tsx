@@ -13,24 +13,33 @@ const SupportWidget = lazy(() =>
 );
 
 const Landing        = lazy(() => import('@/pages/public/Landing').then(m => ({ default: m.Landing })));
-const Login          = lazy(() => import('@/pages/public/Login').then(m => ({ default: (m as any).Login })));
+const Login          = lazy(() => import('@/pages/public/Login').then(m => ({ default: m.Login })));
 const Signup         = lazy(() => import('@/pages/public/Signup').then(m => ({ default: m.Signup })));
 const Terms          = lazy(() => import('@/pages/public/Terms').then(m => ({ default: m.Terms })));
 const Privacy        = lazy(() => import('@/pages/public/Privacy').then(m => ({ default: m.Privacy })));
+
 const BuyerDashboard = lazy(() => import('@/pages/buyer/Dashboard').then(m => ({ default: m.BuyerDashboard })));
 const CreateOrder    = lazy(() => import('@/pages/buyer/CreateOrder').then(m => ({ default: m.CreateOrder })));
 const OrderDetail    = lazy(() => import('@/pages/buyer/OrderDetail').then(m => ({ default: m.OrderDetail })));
+// ✅ NEW BUYER PAGES
+const BuyerOrders    = lazy(() => import('@/pages/buyer/Orders').then(m => ({ default: m.BuyerOrders })));
+const BuyerSearch    = lazy(() => import('@/pages/buyer/Search').then(m => ({ default: m.BuyerSearch })));
+
 const Wallet         = lazy(() => import('@/pages/Wallet').then(m => ({ default: m.Wallet })));
 const Profile        = lazy(() => import('@/pages/Profile').then(m => ({ default: m.Profile })));
 const Settings       = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })));
+
 const RiderDashboard = lazy(() => import('@/pages/rider/Dashboard').then(m => ({ default: m.RiderDashboard })));
 const RiderApply     = lazy(() => import('@/pages/rider/Apply').then(m => ({ default: m.RiderApply })));
 const ActiveDelivery = lazy(() => import('@/pages/rider/ActiveDelivery').then(m => ({ default: m.ActiveDelivery })));
+// ✅ NEW RIDER PAGES
+const RiderEarnings  = lazy(() => import('@/pages/rider/Earnings').then(m => ({ default: m.RiderEarnings })));
+const RiderHistory   = lazy(() => import('@/pages/rider/History').then(m => ({ default: m.RiderHistory })));
+
 const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard').then(m => ({ default: m.AdminDashboard })));
 const NotFound       = lazy(() => import('@/pages/NotFound').then(m => ({ default: m.NotFound })));
 const ForgotPassword = lazy(() => import('@/pages/public/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
-const ResetPassword = lazy(() => import('@/pages/public/ResetPassword').then(m => ({ default: m.ResetPassword })));
-const Help = lazy(() => import('@/pages/Help').then(m => ({ default: m.Help })));
+const ResetPassword  = lazy(() => import('@/pages/public/ResetPassword').then(m => ({ default: m.ResetPassword })));
 
 // ─── Suspense fallback ──────────────────────────────────────────────────────
 function PageSkeleton() {
@@ -75,6 +84,9 @@ function App() {
           <Route path="/buyer" element={<ProtectedRoute><AppShell><BuyerDashboard /></AppShell></ProtectedRoute>} />
           <Route path="/buyer/new-order" element={<ProtectedRoute><AppShell><CreateOrder /></AppShell></ProtectedRoute>} />
           <Route path="/buyer/orders/:id" element={<ProtectedRoute><AppShell><OrderDetail /></AppShell></ProtectedRoute>} />
+          {/* ✅ NEW BUYER ROUTES */}
+          <Route path="/buyer/orders" element={<ProtectedRoute><AppShell><BuyerOrders /></AppShell></ProtectedRoute>} />
+          <Route path="/buyer/search" element={<ProtectedRoute><AppShell><BuyerSearch /></AppShell></ProtectedRoute>} />
           <Route path="/wallet" element={<ProtectedRoute><AppShell><Wallet /></AppShell></ProtectedRoute>} />
 
           {/* Shared (any logged-in user) */}
@@ -85,14 +97,16 @@ function App() {
           <Route path="/rider" element={<ProtectedRoute role="rider"><AppShell><RiderDashboard /></AppShell></ProtectedRoute>} />
           <Route path="/rider/apply" element={<ProtectedRoute role="rider"><AppShell><RiderApply /></AppShell></ProtectedRoute>} />
           <Route path="/rider/orders/:id" element={<ProtectedRoute role="rider"><AppShell><ActiveDelivery /></AppShell></ProtectedRoute>} />
+          {/* ✅ NEW RIDER ROUTES */}
+          <Route path="/rider/earnings" element={<ProtectedRoute role="rider"><AppShell><RiderEarnings /></AppShell></ProtectedRoute>} />
+          <Route path="/rider/history" element={<ProtectedRoute role="rider"><AppShell><RiderHistory /></AppShell></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin" element={<ProtectedRoute role="admin"><AppShell><AdminDashboard /></AppShell></ProtectedRoute>} />
 
-          {/* forget and reset password  */}
+          {/* Forget and reset password  */}
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/support" element={<ProtectedRoute><AppShell><Help /></AppShell></ProtectedRoute>} />
           
           {/* Catch-all, keep last */}
           <Route path="*" element={<NotFound />} />

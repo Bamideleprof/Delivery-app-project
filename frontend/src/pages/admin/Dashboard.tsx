@@ -41,6 +41,9 @@ export function AdminDashboard() {
   
   const [loading, setLoading] = useState(true);
 
+  // ✅ NEW: Sub-tab state for Riders
+  const [riderTab, setRiderTab] = useState<'pending' | 'all'>('pending');
+
   // AI Summary State
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [summarizingId, setSummarizingId] = useState<string | null>(null);
@@ -71,6 +74,36 @@ export function AdminDashboard() {
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [orderChat, setOrderChat] = useState<{ order: Order, messages: OrderMessage[] } | null>(null);
   const [supportTab, setSupportTab] = useState<'active' | 'history'>('active');
+  
+  // View Details States
+  const [selectedRiderProfile, setSelectedRiderProfile] = useState<RiderProfile | null>(null);
+  const [loadingRiderProfile, setLoadingRiderProfile] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [loadingCustomer, setLoadingCustomer] = useState(false);
+
+  const handleViewCustomerDetails = async (userId: string) => {
+    try {
+      setLoadingCustomer(true);
+      const { data } = await apiClient.get(`/admin/users/${userId}`);
+      setSelectedCustomer(data);
+    } catch (err) {
+      toast.error("Failed to load customer details");
+    } finally {
+      setLoadingCustomer(false);
+    }
+  };
+
+  const handleViewRiderDetails = async (userId: string) => {
+    try {
+      setLoadingRiderProfile(true);
+      const { data } = await apiClient.get(`/admin/riders/${userId}/profile`);
+      setSelectedRiderProfile(data);
+    } catch (err) {
+      toast.error("Failed to load rider details");
+    } finally {
+      setLoadingRiderProfile(false);
+    }
+  };
 
   const playBeep = () => {
     try {
@@ -126,7 +159,13 @@ export function AdminDashboard() {
         setAnalytics(await getAnalytics());
       }
       else if (activeTab === 'riders') {
-        setRiders(await getPendingRiders());
+        // ✅ Updated: Fetch based on sub-tab
+        if (riderTab === 'pending') {
+          setRiders(await getPendingRiders());
+        } else {
+          const allUsers = await getUsers();
+          setRiders(allUsers.filter(u => u.role === 'rider') as any);
+        }
       }
       else if (activeTab === 'orders') {
         setOrders(ordersRes.items);
@@ -161,7 +200,7 @@ export function AdminDashboard() {
     loadData();
     const interval = setInterval(() => loadData(true), 30000);
     return () => clearInterval(interval);
-  }, [activeTab, supportTab]);
+  }, [activeTab, supportTab, riderTab]); // ✅ Added riderTab
 
   const handleSearchUsers = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -247,26 +286,12 @@ export function AdminDashboard() {
         <Button variant="outline" size="sm" onClick={logout}>Log out</Button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-2 border-b border-gray-200 dark:border-zinc-800">
+      {/* ✅ MODERNIZED: Swipeable Pill Tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide snap-x">
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} icon={<BarChart3 className="w-4 h-4" />} label="Analytics" />
-        <TabButton active={activeTab === 'riders'} onClick={() => setActiveTab('riders')} icon={<UserCheck className="w-4 h-4" />} label="Pending Riders" />
-        
-        <TabButton 
-          active={activeTab === 'orders'} 
-          onClick={() => { setActiveTab('orders'); setNewOrderCount(0); }} 
-          icon={<Package className="w-4 h-4" />} 
-          label="All Orders" 
-          badge={newOrderCount > 0 ? newOrderCount : undefined} 
-        />
-
-        <TabButton 
-          active={activeTab === 'disputes'} 
-          onClick={() => setActiveTab('disputes')} 
-          icon={<ShieldAlert className="w-4 h-4" />} 
-          label="Disputes" 
-          badge={disputeCount > 0 ? disputeCount : undefined} 
-        />
-
+        <TabButton active={activeTab === 'riders'} onClick={() => setActiveTab('riders')} icon={<UserCheck className="w-4 h-4" />} label="Riders" />
+        <TabButton active={activeTab === 'orders'} onClick={() => { setActiveTab('orders'); setNewOrderCount(0); }} icon={<Package className="w-4 h-4" />} label="Orders" badge={newOrderCount > 0 ? newOrderCount : undefined} />
+        <TabButton active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} icon={<ShieldAlert className="w-4 h-4" />} label="Disputes" badge={disputeCount > 0 ? disputeCount : undefined} />
         <TabButton active={activeTab === 'support'} onClick={() => setActiveTab('support')} icon={<MessageSquare className="w-4 h-4" />} label="Support" badge={ticketCount > 0 ? ticketCount : undefined} />
         <TabButton active={activeTab === 'users'} onClick={() => setActiveTab('users')} icon={<Users className="w-4 h-4" />} label="Users" />
         <TabButton active={activeTab === 'map'} onClick={() => setActiveTab('map')} icon={<MapPin className="w-4 h-4" />} label="Live Map" />
@@ -310,28 +335,64 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* RIDERS TAB */}
+          {/* ✅ UPDATED: RIDERS TAB WITH SUB-TABS */}
           {activeTab === 'riders' && (
-             <div className="grid gap-4 md:grid-cols-2">
-              {riders.length === 0 ? <p className="text-gray-500">No pending applications.</p> : riders.map(r => (
-                <Card key={r.id} className="space-y-4">
-                  <div className="flex justify-between">
-                    <div>
-                      <h3 className="font-bold">{r.bike_plate_number}</h3>
-                      <p className="text-xs text-gray-500">ID: {r.id_number}</p>
-                    </div>
-                    <Badge color="amber">Pending</Badge>
-                  </div>
-                  <div className="flex gap-2 pt-2 border-t dark:border-zinc-800">
-                    <Button variant="success" size="sm" className="flex-1" onClick={() => handleApprove(r.id)}> <Check className="w-4 h-4 mr-1.5" /> Approve</Button>
-                    <Button variant="danger" size="sm" className="flex-1" onClick={() => { setSelectedId(r.id); setModalType('reject_rider'); }}> <X className="w-4 h-4 mr-1.5" /> Reject</Button>
-                  </div>
-                </Card>
-              ))}
+             <div className="space-y-4">
+              {/* Sub-tabs for Pending vs All Riders */}
+              <div className="flex gap-4 border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <button
+                  onClick={() => setRiderTab('pending')}
+                  className={`font-semibold pb-2 ${riderTab === 'pending' ? 'text-primary border-b-2 border-primary' : 'text-gray-500'}`}
+                >
+                  Pending Applications
+                </button>
+                <button
+                  onClick={() => setRiderTab('all')}
+                  className={`font-semibold pb-2 ${riderTab === 'all' ? 'text-primary border-b-2 border-primary' : 'text-gray-500'}`}
+                >
+                  All Riders
+                </button>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                {riders.length === 0 ? (
+                  <p className="text-gray-500">No riders found.</p>
+                ) : (
+                  riders.map((r: any) => (
+                    <Card key={r.id} className="space-y-4">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h3 className="font-bold">{r.bike_plate_number || 'Bike N/A'}</h3>
+                          <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
+                            <span className="font-semibold capitalize">{r.id_type?.replace('_', ' ') || 'ID'}:</span> {r.id_number || 'N/A'}
+                          </p>
+                          <p className="text-sm text-gray-700 dark:text-gray-300">
+                            <span className="font-semibold">Phone:</span> {r.user_phone || r.phone || 'N/A'}
+                          </p>
+                        </div>
+                        <Badge color={r.approval_status === 'approved' || r.is_active ? 'green' : 'amber'}>
+                          {r.approval_status || (r.is_active ? 'Active' : 'Pending')}
+                        </Badge>
+                      </div>
+                      
+                      {riderTab === 'pending' && (
+                        <div className="flex gap-2 pt-2 border-t dark:border-zinc-800">
+                          <Button variant="success" size="sm" className="flex-1" onClick={() => handleApprove(r.id)}> 
+                            <Check className="w-4 h-4 mr-1.5" /> Approve
+                          </Button>
+                          <Button variant="danger" size="sm" className="flex-1" onClick={() => { setSelectedId(r.id); setModalType('reject_rider'); }}> 
+                            <X className="w-4 h-4 mr-1.5" /> Reject
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
+                  ))
+                )}
+              </div>
             </div>
           )}
 
-          {/* ✅ UPDATED: ORDERS TAB WITH SLA BREACH ALERTS */}
+          {/* ORDERS TAB */}
           {activeTab === 'orders' && (
              <div className="space-y-3">
               {orders.map(o => {
@@ -583,6 +644,27 @@ export function AdminDashboard() {
                       <Badge color={u.is_active ? "green" : "red"}>
                         {u.is_active ? 'Active' : 'Banned'}
                       </Badge>
+
+                      {u.role === 'buyer' && (
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={() => handleViewCustomerDetails(u.id)}
+                        >
+                          View Details
+                        </Button>
+                      )}
+
+                      {u.role === 'rider' && (
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={() => handleViewRiderDetails(u.id)}
+                        >
+                          View Details
+                        </Button>
+                      )}
+
                       {u.role !== 'admin' && (
                         <Button 
                           variant={u.is_active ? "danger" : "outline"} 
@@ -708,22 +790,127 @@ export function AdminDashboard() {
         <Button className="w-full" onClick={() => setOrderChat(null)}>Close</Button>
       </Modal>
 
+      {/* ✅ NEW: Rider Details Modal */}
+      <Modal 
+        isOpen={!!selectedRiderProfile || loadingRiderProfile} 
+        onClose={() => setSelectedRiderProfile(null)} 
+        title="Rider Registration Details"
+       >
+        {loadingRiderProfile ? (
+          <p className="text-center py-4 text-gray-500">Loading details...</p>
+        ) : selectedRiderProfile ? (
+          <div className="space-y-4">
+            <div className="bg-gray-50 dark:bg-zinc-900 p-4 rounded-lg space-y-2">
+              <p className="text-sm"><strong className="text-gray-600 dark:text-gray-400">Bike Plate:</strong> {selectedRiderProfile.bike_plate_number}</p>
+              <p className="text-sm capitalize"><strong className="text-gray-600 dark:text-gray-400">ID Type:</strong> {selectedRiderProfile.id_type.replace('_', ' ')}</p>
+              <p className="text-sm"><strong className="text-gray-600 dark:text-gray-400">ID Number:</strong> {selectedRiderProfile.id_number}</p>
+              <p className="text-sm"><strong className="text-gray-600 dark:text-gray-400">Phone:</strong> {selectedRiderProfile.user_phone || 'Not provided'}</p>
+              <p className="text-sm"><strong className="text-gray-600 dark:text-gray-400">Status:</strong> <span className="capitalize">{selectedRiderProfile.approval_status}</span></p>
+              <p className="text-sm"><strong className="text-gray-600 dark:text-gray-400">Rating:</strong> ★ {selectedRiderProfile.rating_avg} ({selectedRiderProfile.total_trips} trips)</p>
+            </div>
+            
+            <div className="flex gap-4">
+              <div className="flex-1">
+                <p className="text-xs text-gray-500 mb-1">ID Photo</p>
+                <img src={selectedRiderProfile.id_photo_url} alt="ID" className="w-full h-32 object-cover rounded-lg border" />
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-gray-500 mb-1">Bike Photo</p>
+                <img src={selectedRiderProfile.bike_photo_url} alt="Bike" className="w-full h-32 object-cover rounded-lg border" />
+              </div>
+            </div>
+
+            <Button className="w-full mt-4" onClick={() => setSelectedRiderProfile(null)}>
+              Close
+            </Button>
+          </div>
+        ) : null}
+      </Modal>
+
+            {/* ✅ NEW: Customer Details Modal */}
+      <Modal 
+        isOpen={!!selectedCustomer || loadingCustomer} 
+        onClose={() => setSelectedCustomer(null)} 
+        title="Customer Details"
+      >
+        {loadingCustomer ? (
+          <p className="text-center py-4 text-gray-500">Loading details...</p>
+        ) : selectedCustomer ? (
+          <div className="space-y-4">
+            <div className="bg-gray-50 dark:bg-zinc-900 p-4 rounded-lg space-y-3 text-sm">
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">Full Name</span>
+                <span className="font-semibold">{selectedCustomer.full_name}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">Email</span>
+                <span className="font-semibold">{selectedCustomer.email || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">Phone</span>
+                <span className="font-semibold">{selectedCustomer.phone || 'N/A'}</span>
+              </div>
+              
+              {/* KYC Details */}
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">BVN</span>
+                <span className="font-semibold">{selectedCustomer.bvn || 'Not provided'}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">NIN</span>
+                <span className="font-semibold">{selectedCustomer.nin || 'Not provided'}</span>
+              </div>
+
+              {/* Bank Details */}
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">Bank Name</span>
+                <span className="font-semibold">{selectedCustomer.bank_name || 'Not provided'}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-200 dark:border-zinc-800 pb-2">
+                <span className="text-gray-500">Account Number</span>
+                <span className="font-semibold">{selectedCustomer.account_number || 'Not provided'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Account Name</span>
+                <span className="font-semibold">{selectedCustomer.account_name || 'Not provided'}</span>
+              </div>
+            </div>
+
+            <Button className="w-full mt-2" onClick={() => setSelectedCustomer(null)}>
+              Close
+            </Button>
+          </div>
+        ) : null}
+      </Modal>
+
       {/* SUPPORT CHAT MODAL */}
       <SupportChatModal 
         ticket={selectedTicket} 
         onClose={() => setSelectedTicket(null)} 
         isReadOnly={supportTab === 'history'} 
-      />
-    </div>
-  );
-}
+             />
+           </div>
+         );
+       }
 
+// ✅ MODERNIZED TabButton
 function TabButton({ active, onClick, icon, label, badge }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string, badge?: number }) {
   return (
-    <button onClick={onClick} className={cn("flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors border-b-2 whitespace-nowrap", active ? "border-primary text-primary bg-primary/5" : "border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300")}>
+    <button 
+      onClick={onClick} 
+      className={cn(
+        "flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-full transition-all whitespace-nowrap snap-start",
+        active 
+          ? "bg-primary text-white shadow-md shadow-primary/20" 
+          : "bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-zinc-800"
+      )}
+    >
       {icon} {label}
       {badge !== undefined && (
-        <span className="flex items-center justify-center bg-red-500 text-white text-[10px] font-bold h-5 w-5 rounded-full ml-1">
+        <span className={cn(
+          "flex items-center justify-center text-[10px] font-bold h-5 w-5 rounded-full ml-1",
+          active ? "bg-white text-primary" : "bg-red-500 text-white"
+        )}>
           {badge}
         </span>
       )}

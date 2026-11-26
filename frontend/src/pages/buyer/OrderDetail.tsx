@@ -10,10 +10,11 @@ import { LiveMap } from '@/components/order/LiveMap';
 import { getOrder, cancelOrder, disputeOrder, confirmOrder, acceptPrice, payOrder, rateRider } from '@/api/orders';
 import { extractErrorMessage, apiClient } from '@/api/client'; // ✅ Added apiClient
 import type { Order } from '@/types/order';
-import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, XCircle, CheckCircle2, CreditCard, Star, Clock } from 'lucide-react';
+import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, XCircle, CheckCircle2, CreditCard, Star, Clock, QrCode } from 'lucide-react';
 import { ChatPanel } from '@/components/order/ChatPanel';
 import { OrderTimeline } from '@/components/order/OrderTimeline';
 import { useQuery } from '@tanstack/react-query';
+import { QRCodeSVG } from 'qrcode.react';
 
 export function OrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +32,22 @@ export function OrderDetail() {
   const [rating, setRating] = useState(0);
   const [hasRated, setHasRated] = useState(false);
   const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+
+  const [qrToken, setQrToken] = useState<string | null>(null);
+  const [loadingQr, setLoadingQr] = useState(false);
+
+  const fetchQRToken = async () => {
+    if (!order) return;
+    setLoadingQr(true);
+    try {
+      const { data } = await apiClient.get(`/orders/${order.id}/delivery-qr`);
+      setQrToken(data.token);
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    } finally {
+      setLoadingQr(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -285,6 +302,34 @@ export function OrderDetail() {
           <Button variant="danger" className="flex-1" onClick={handleCancel} loading={actionLoading}>Yes, Cancel</Button>
         </div>
       </Modal>
+
+      {/* ✅ QR / PIN Delivery Confirmation Card */}
+      {order.status === 'in_transit' && !order.rider_marked_arrived_at && (
+        <Card className="text-center py-6 border-primary/30 bg-primary/5 mt-6">
+          <h3 className="font-bold text-lg mb-2 flex items-center justify-center gap-2">
+            <QrCode className="w-5 h-5 text-primary" /> Secure Delivery Confirmation
+          </h3>
+          <p className="text-sm text-gray-500 mb-4">
+            Optional: Show this QR code to the rider, or read out the 6-digit code.
+          </p>
+          
+          {qrToken ? (
+            <div className="flex flex-col items-center gap-4">
+              <div className="bg-white p-4 inline-block rounded-xl shadow-sm border border-gray-100">
+                <QRCodeSVG value={qrToken} size={180} />
+              </div>
+              <div className="bg-white px-6 py-3 rounded-xl shadow-sm border border-gray-100 mt-2">
+                <p className="text-xs text-gray-500 uppercase font-semibold tracking-wider mb-1">Manual Code</p>
+                <p className="text-3xl font-mono font-bold tracking-[0.2em] text-gray-900">{qrToken}</p>
+              </div>
+            </div>
+          ) : (
+            <Button onClick={fetchQRToken} loading={loadingQr} className="mt-2">
+              Generate Code
+            </Button>
+          )}
+        </Card>
+      )}
 
       <Modal isOpen={showDisputeModal} onClose={() => setShowDisputeModal(false)} title="Report an Issue">
         <p className="text-sm text-gray-500 mb-4">Describe what went wrong. Support will review it.</p>

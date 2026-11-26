@@ -18,10 +18,13 @@ import {
   disputeOrder, 
   verifyDeliveryPhoto 
 } from '@/api/orders';
-import { extractErrorMessage } from '@/api/client';
+import { apiClient, extractErrorMessage } from '@/api/client';
 import type { Order } from '@/types/order';
-import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, Hourglass, Camera } from 'lucide-react';
+import { ChevronLeft, MapPin, Navigation, Package, AlertTriangle, Hourglass, Camera, QrCode } from 'lucide-react';
 import { OrderTimeline } from '@/components/order/OrderTimeline';
+import { QRScanner } from '@/components/order/QRScanner';
+import { Input } from '@/components/ui/Input';
+import { useAuth } from '@/hooks/useAuth'; // ✅ FIXED: Added missing import
 
 export function ActiveDelivery() {
   const { id } = useParams<{ id: string }>();
@@ -31,11 +34,19 @@ export function ActiveDelivery() {
   const [actionLoading, setActionLoading] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // ✅ Added refreshWallet
+  const {  refreshWallet } = useAuth();  
 
   const [deliveryMode, setDeliveryMode] = useState<'handover' | 'unattended' | null>(null);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
 
+  // ✅ QR Scanner State
+  const [showScanner, setShowScanner] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+  const [verifyingManual, setVerifyingManual] = useState(false);
+  
   const loadOrder = () => {
     if (!id) return;
     getOrder(id)
@@ -49,12 +60,9 @@ export function ActiveDelivery() {
   // --- AUTO-REFRESH LOGIC ---
   useEffect(() => {
     loadOrder();
-    
-    // Poll every 8 seconds to catch Admin/Customer actions
     const interval = setInterval(() => {
       loadOrder();
     }, 8000);
-
     return () => clearInterval(interval);
   }, [id]);
 
@@ -103,6 +111,25 @@ export function ActiveDelivery() {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
+
+  const handleManualSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!id || manualCode.length !== 6) return;
+    
+    setVerifyingManual(true);
+    try {
+      const { data } = await apiClient.post(`/orders/${id}/confirm-delivery`, {
+        token: manualCode,
+      });
+      setOrder(data);
+      await refreshWallet(); // ✅ Refreshes the UI balances
+      toast.success("Delivery confirmed manually ✅");
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    } finally {
+      setVerifyingManual(false);
+    }
+  };
    
   const handleRiderDisputeSubmit = async () => {
     if (!id || !disputeReason) return;
@@ -138,7 +165,6 @@ export function ActiveDelivery() {
         <p className="text-xl font-bold text-primary">₦{Number(order.agreed_price || order.proposed_price).toLocaleString()}</p>
       </div>
 
-      {/* ✅ ADD THE TIMELINE HERE */}
       <OrderTimeline currentStatus={order.status} />
 
       <LiveMap orderId={order.id} isRider={true} />
@@ -232,6 +258,51 @@ export function ActiveDelivery() {
           <div className="w-full flex items-center justify-center gap-2 p-4 bg-primary-light text-primary rounded-card font-medium">
             <Hourglass className="w-5 h-5 animate-pulse" />
             Waiting for buyer to confirm receipt...
+          </div>
+        )}
+
+        {/* ✅ QR / Manual Verification Section */}
+        {order.status === 'in_transit' && !order.rider_marked_arrived_at && (
+          <div className="space-y-4 mt-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
+            <p className="text-sm font-semibold text-center text-gray-500">Or verify via Customer QR Code / PIN</p>
+            
+            {showScanner ? (
+              <QRScanner 
+               orderId={order.id} 
+               onSuccess={async (updatedOrder) => {
+                 setOrder(updatedOrder);
+                 setShowScanner(false);
+                 await refreshWallet(); // ✅ Refreshes the UI balances
+                 toast.success("Delivery confirmed! Earnings moved to Available.");
+               }} 
+               onCancel={() => setShowScanner(false)} 
+             />
+            ) : (
+              <Button 
+                variant="outline" 
+                className="w-full gap-2" 
+                onClick={() => setShowScanner(true)}
+              >
+                <QrCode className="w-5 h-5" /> Scan Customer QR Code
+              </Button>
+            )}
+
+            {/* Manual Fallback Form */}
+            <div className="text-center">
+              <p className="text-xs text-gray-500 mb-2">Camera not working? Ask the customer for their 6-digit code.</p>
+              <form onSubmit={handleManualSubmit} className="flex gap-2">
+                <Input
+                  placeholder="000000"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="text-center tracking-[0.5em] font-mono text-lg h-12"
+                  maxLength={6}
+                />
+                <Button type="submit" loading={verifyingManual} disabled={manualCode.length !== 6} className="h-12 px-6">
+                  Verify
+                </Button>
+              </form>
+            </div>
           </div>
         )}
         

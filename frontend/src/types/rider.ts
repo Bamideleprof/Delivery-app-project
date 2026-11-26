@@ -5,6 +5,7 @@ export interface RiderProfile {
   user_id: string;
   id_type: 'nin' | 'voters_card' | 'drivers_license' | 'passport';
   id_number: string;
+  user_phone?: string;
   id_photo_url: string;
   selfie_url: string;
   has_drivers_license: boolean;
