@@ -6,7 +6,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
 
 from app.models.rider_profile import ApprovalStatus, IDType
 
@@ -132,6 +133,7 @@ class RiderProfileRead(BaseModel):
     selfie_url: str
     has_drivers_license: bool
     license_photo_url: str | None
+    user_phone: str = ""
 
     bike_plate_number: str
     bike_photo_url: str
@@ -159,6 +161,19 @@ class RiderProfileRead(BaseModel):
 
     created_at: datetime
     updated_at: datetime
+    
+    # ✅ ADD THIS VALIDATOR HERE
+    @model_validator(mode="before")
+    @classmethod
+    def extract_user_phone(cls, data):
+        # If data is a SQLAlchemy object (not a dict) and has a 'user' relationship
+        if not isinstance(data, dict) and hasattr(data, "user") and data.user:
+            # Convert the SQLAlchemy object columns into a dictionary
+            data_dict = {c.name: getattr(data, c.name) for c in data.__table__.columns}
+            # Add the nested phone number to the dictionary
+            data_dict["user_phone"] = data.user.phone or ""
+            return data_dict
+        return data
 
 
 class RiderPublicRead(BaseModel):

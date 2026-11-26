@@ -9,6 +9,8 @@ The state machine:
     Off-path: CANCELLED, FAILED, EXPIRED, REFUNDED, DISPUTED
 """
 
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Final
@@ -76,6 +78,10 @@ class OrderExpiredError(BusinessRuleError):
 def _now() -> datetime:
     """Timezone-aware UTC now (naive to match MySQL DATETIME columns)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+def hash_token(t: str) -> str:
+    """Hash the 6-digit PIN so we never store the raw code in the database."""
+    return hashlib.sha256(t.encode()).hexdigest()
 
 async def _announce(
     db: AsyncSession,
@@ -151,6 +157,7 @@ async def create_order(
     item_photo_url: str | None,
     special_notes: str | None,
     proposed_price: Decimal,
+    scheduled_for: datetime | None = None, # ✅ ADDED
 ) -> Order:
     if buyer.role != UserRole.BUYER:
         raise AuthorizationError("Only buyers can create delivery orders.")
@@ -167,6 +174,7 @@ async def create_order(
         item_size=item_size, item_photo_url=item_photo_url, special_notes=special_notes,
         proposed_price=proposed_price, status=OrderStatus.REQUESTED,
         confirmation_method=ConfirmationMethod.MANUAL, expires_at=expires_at,
+        scheduled_for=scheduled_for, # ✅ ADDED
     )
     db.add(order)
     await db.commit()
@@ -382,6 +390,7 @@ async def confirm_manual(db: AsyncSession, buyer: User, order_id: str) -> Order:
     await _announce(db, order, actor_id=buyer.id, content=f"Buyer confirmed receipt. Rider's ₦{order.rider_payout} has been released.")
     return order
 
+# ✅ UPDATED: Hash-based QR/PIN confirmation with 5-attempt limit
 async def confirm_qr(db: AsyncSession, rider: User, order_id: str, *, qr_token: str) -> Order:
     order: Order = await _load_order_for_update(db, order_id)
     _assert_rider(order, rider)
@@ -392,9 +401,23 @@ async def confirm_qr(db: AsyncSession, rider: User, order_id: str, *, qr_token: 
         
     _assert_status(order, OrderStatus.IN_TRANSIT, action="verify QR")
 
-    if order.delivery_qr_token is None or qr_token != order.delivery_qr_token:
-        raise ValidationError("Invalid QR token.")
+    # Check attempts limit
+    if order.delivery_attempts >= 5:
+        raise BusinessRuleError("Too many invalid attempts. Ask the buyer to refresh their code.")
 
+    # Check expiration and existence
+    if not order.delivery_token_hash or (order.delivery_token_expires and order.delivery_token_expires < _now()):
+        raise ValidationError("This code has expired. Ask the buyer to generate a new one.")
+
+    # Increment attempts
+    order.delivery_attempts += 1
+
+    # Verify hash
+    if order.delivery_token_hash != hash_token(qr_token):
+        await db.commit() # Save the incremented attempt
+        raise ValidationError("Invalid code. Please try again.")
+
+    # Success
     await _settle_delivery(db, order)
 
     now: datetime = _now()
@@ -402,10 +425,12 @@ async def confirm_qr(db: AsyncSession, rider: User, order_id: str, *, qr_token: 
     order.confirmation_method = ConfirmationMethod.QR
     order.qr_verified_at = now
     order.delivered_at = now
+    order.delivery_token_hash = None # Single use
+    
     await db.commit()
     await db.refresh(order)
     
-    await _announce(db, order, actor_id=rider.id, content=f"Delivery confirmed via QR. Rider's ₦{order.rider_payout} has been released.")
+    await _announce(db, order, actor_id=rider.id, content=f"Delivery confirmed via secure code. Rider's ₦{order.rider_payout} has been released.")
     return order
 
 # ---------- Cancellation & Disputes ----------
@@ -470,7 +495,7 @@ async def raise_dispute(db: AsyncSession, user: User, order_id: str, *, reason: 
         role_label = "RIDER" if user.id == order.rider_id else "CUSTOMER"
         order.dispute_reason = f"{order.dispute_reason}\n\n[{role_label} ADDED]: {reason}"
     else:
-        # First person to file the dispute (Fixed == typo)
+        # First person to file the dispute
         order.status = OrderStatus.DISPUTED
         order.dispute_flagged = True
         order.dispute_reason = reason

@@ -30,6 +30,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    Integer,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -107,15 +108,6 @@ def generate_order_code() -> str:
     return f"{_ORDER_CODE_PREFIX}-{suffix}"
 
 
-def generate_qr_token() -> str:
-    """
-    Generate a URL-safe random token used as the QR payload for delivery.
-
-    Long enough to be practically unguessable (32 bytes ≈ 256 bits).
-    """
-    return secrets.token_urlsafe(32)
-
-
 # ---------- Model ----------
 
 class Order(Base):
@@ -130,7 +122,6 @@ class Order(Base):
 
     __table_args__ = (
         UniqueConstraint("order_code", name="uq_orders_order_code"),
-        UniqueConstraint("delivery_qr_token", name="uq_orders_delivery_qr_token"),
         Index("ix_orders_buyer_status", "buyer_id", "status"),
         Index("ix_orders_rider_status", "rider_id", "status"),
         Index("ix_orders_status_created", "status", "created_at"),
@@ -223,10 +214,10 @@ class Order(Base):
         index=True,
     )
     
-        # Customers can schedule deliveries for later instead of just "now"
+    # Customers can schedule deliveries for later instead of just "now"
     scheduled_for: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True
-        )
+    )
     
     cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled_by: Mapped[str | None] = mapped_column(
@@ -244,11 +235,18 @@ class Order(Base):
         nullable=False,
         default=ConfirmationMethod.MANUAL,
     )
-    delivery_qr_token: Mapped[str | None] = mapped_column(
-        String(128),
-        nullable=True,
-        default=generate_qr_token,
+    
+    # ✅ NEW: QR & PIN Confirmation Fields
+    delivery_token_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
     )
+    delivery_token_expires: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    delivery_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    
     qr_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True
     )

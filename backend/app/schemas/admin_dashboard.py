@@ -10,7 +10,7 @@ class AdminAnalyticsResponse(BaseModel):
 class AdminUserResponse(BaseModel):
     id: str
     full_name: str
-    phone: str
+    phone: str = ""
     role: str
     is_active: bool
     created_at: str

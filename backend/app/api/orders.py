@@ -10,13 +10,16 @@ matches "/available" against "/{order_id}" and treats it as an id.
 
 import httpx
 from typing import Annotated
+import secrets
+import hashlib
+from datetime import datetime, timedelta, timezone
+from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, status, UploadFile, File, Request, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.services import cloudinary_service
-from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
+from app.services import cloudinary_service, order_service
 from app.api.deps import (
     get_current_rider,
     get_current_user,
@@ -37,7 +40,6 @@ from app.schemas.order import (
     QRConfirmRequest,
     RateOrderRequest,
 )
-from app.services import order_service
 from app.core.limiter import limiter
 
 
@@ -94,8 +96,6 @@ async def list_my_orders_endpoint(
     orders: list[Order] = await order_service.list_buyer_orders(db, buyer)
     return [OrderRead.model_validate(o) for o in orders]
 
-
-# --- Static rider routes go HERE, before /{order_id} ---
 
 @router.get(
     "/available",
@@ -251,7 +251,7 @@ async def mark_in_transit_endpoint(
     response_model=OrderRead,
     summary="Mark arrival at dropoff (rider).",
 )
-@limiter.limit("30/minute")                 # arrivals can be retried, be generous
+@limiter.limit("30/minute")
 async def mark_arrived_endpoint(
     request: Request, 
     order_id: str,
@@ -265,12 +265,11 @@ async def mark_arrived_endpoint(
     
     photo_url = None
     if file:
-        # Upload to Cloudinary
         image_bytes = await file.read()
         photo_url = await cloudinary_service.upload_image(image_bytes)
         
     order: Order = await order_service.mark_arrived(
-        db, rider, order_id,  photo_url=photo_url 
+        db, rider, order_id, photo_url=photo_url 
     )
     return OrderRead.model_validate(order)
 
@@ -290,26 +289,6 @@ async def confirm_manual_endpoint(
 
 
 @router.post(
-    "/{order_id}/verify-qr",
-    response_model=OrderRead,
-    summary="Verify delivery via QR token (rider).",
-)
-async def verify_qr_endpoint(
-    order_id: str,
-    payload: QRConfirmRequest,
-    rider_and_profile: Annotated[
-        tuple[User, RiderProfile], Depends(get_current_rider)
-    ],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> OrderRead:
-    rider, _ = rider_and_profile
-    order: Order = await order_service.confirm_qr(
-        db, rider, order_id, qr_token=payload.qr_token
-    )
-    return OrderRead.model_validate(order)
-
-
-@router.post(
     "/{order_id}/dispute",
     response_model=OrderRead,
     summary="Raise a dispute (buyer).",
@@ -323,14 +302,12 @@ async def raise_dispute_endpoint(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OrderRead:
     
-    # 1. Fetch the order properly using the DB session
     result = await db.execute(select(Order).where(Order.id == order_id))
     order = result.scalar_one_or_none()
     
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
-     # 2. The 24-Hour Limit Rule (Using the actual OrderStatus Enum)
     if order.status in [OrderStatus.DELIVERED, OrderStatus.COMPLETED]:
         completion_time = getattr(order, "delivered_at", None) or order.updated_at
         
@@ -343,11 +320,8 @@ async def raise_dispute_endpoint(
                     detail="The 24-hour dispute window for this order has closed."
                 )
 
-    # 3. Submit the Dispute
-    # Check what your actual service function is called (e.g., dispute_order, mark_disputed)
-    # I am using the standard name, but if this fails, check order_service.py
     updated_order = await order_service.raise_dispute(
-        db,  current_user, order_id, reason=payload.reason
+        db, current_user, order_id, reason=payload.reason
     )
     
     return OrderRead.model_validate(updated_order)
@@ -369,6 +343,7 @@ async def cancel_order_endpoint(
     )
     return OrderRead.model_validate(order)
 
+
 @router.post("/{order_id}/rate", status_code=status.HTTP_204_NO_CONTENT)
 async def rate_order_endpoint(
     order_id: str,
@@ -384,18 +359,16 @@ async def rate_order_endpoint(
 async def get_order_eta(
     order_id: str, 
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: User = Depends(get_current_user) # Or whatever your auth dependency is
+    current_user: User = Depends(get_current_user)
 ):
     order = await db.get(Order, order_id)
     if not order or not order.rider_id:
         raise HTTPException(status_code=400, detail="Rider not assigned yet")
 
-    # 1. Get Rider's current location
     rider = (await db.execute(select(RiderProfile).where(RiderProfile.user_id == order.rider_id))).scalars().first()
     if not rider or not rider.current_lat or not rider.current_lng:
         return {"eta_minutes": None}
 
-    # 2. Geocode dropoff address to get lat/lng (using Nominatim)
     async with httpx.AsyncClient() as client:
         geo_res = await client.get(
             "https://nominatim.openstreetmap.org/search",
@@ -409,15 +382,61 @@ async def get_order_eta(
         dropoff_lat = geo_data[0]["lat"]
         dropoff_lng = geo_data[0]["lon"]
 
-        # 3. Get driving time from OSRM (Free OpenStreetMap router)
         osrm_url = f"http://router.project-osrm.org/route/v1/driving/{rider.current_lng},{rider.current_lat};{dropoff_lng},{dropoff_lat}?overview=false"
         route_res = await client.get(osrm_url)
         route_data = route_res.json()
 
         if route_data.get("code") == "Ok" and route_data.get("routes"):
             duration_seconds = route_data["routes"][0]["duration"]
-            # Add 20% buffer for motorcycle traffic in Nigeria
             eta_minutes = int((duration_seconds / 60) * 1.2) 
             return {"eta_minutes": eta_minutes}
     
     return {"eta_minutes": None}
+
+
+# =====================================================================
+# QR / PIN DELIVERY ENDPOINTS
+# =====================================================================
+
+def hash_token(t: str) -> str:
+    return hashlib.sha256(t.encode()).hexdigest()
+
+@router.get("/{order_id}/delivery-qr")
+async def get_delivery_qr(
+    order_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: User = Depends(get_current_user)
+):
+    order = await db.get(Order, order_id)
+    if not order or order.buyer_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.status != "in_transit":
+        raise HTTPException(status_code=400, detail="Order is not in transit")
+
+    pin = str(secrets.randbelow(900000) + 100000)
+    
+    order.delivery_token_hash = hash_token(pin)
+    # Using timezone-naive UTC to match your database model
+    order.delivery_token_expires = datetime.utcnow() + timedelta(hours=12)
+    order.delivery_attempts = 0
+    await db.commit()
+    
+    return {"token": pin}
+
+
+@router.post("/{order_id}/confirm-delivery", response_model=OrderRead)
+async def confirm_delivery_via_qr(
+    order_id: str,
+    payload: QRConfirmRequest, # ✅ Uses the correct schema
+    rider_and_profile: Annotated[
+        tuple[User, RiderProfile], Depends(get_current_rider)
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> OrderRead:
+    rider, _ = rider_and_profile
+    
+    # ✅ This service function handles the wallet settlement, attempt limit, and hash check.
+    order = await order_service.confirm_qr(
+        db, rider, order_id, qr_token=payload.token
+    )
+    return OrderRead.model_validate(order)

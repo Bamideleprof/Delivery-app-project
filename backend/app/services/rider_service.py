@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import (
     AuthorizationError,
@@ -135,6 +136,7 @@ async def list_pending_profiles(db: AsyncSession) -> list[RiderProfile]:
     """Return all rider applications with status=pending, oldest first."""
     statement = (
         select(RiderProfile)
+        .options(selectinload(RiderProfile.user))
         .where(RiderProfile.approval_status == ApprovalStatus.PENDING)
         .order_by(RiderProfile.created_at.asc())
     )

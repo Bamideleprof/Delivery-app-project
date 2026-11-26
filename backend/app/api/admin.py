@@ -22,6 +22,7 @@ from app.schemas.rider import RiderProfileRead, RiderRejectRequest
 from app.services import rider_service, admin_service
 from app.schemas.admin_dashboard import AdminAnalyticsResponse, AdminUserResponse
 from app.models.message import Message
+from app.schemas.user import UserRead
 
 from app.schemas.admin import (
     AdminOrderDetail,
@@ -319,7 +320,7 @@ async def get_all_users(
 
     return [
         AdminUserResponse(
-            id=u.id, full_name=u.full_name, phone=u.phone,
+            id=u.id, full_name=u.full_name, phone=u.phone or "",
             role=u.role.value, is_active=u.is_active, created_at=u.created_at.isoformat()
         ) for u in users
     ]
@@ -411,3 +412,33 @@ async def assign_rider_to_order(
     order.status = 'paid' # Or 'accepted' depending on your flow
     await db.commit()
     return {"message": "Rider assigned successfully"}
+
+
+@router.get("/riders/{user_id}/profile", response_model=RiderProfileRead)
+async def get_rider_profile_by_user_id(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+   
+    # ✅ ADD .options(selectinload(RiderProfile.user))
+    result = await db.execute(select(RiderProfile).options(selectinload(RiderProfile.user)).where(RiderProfile.user_id == user_id))
+    profile = result.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Rider profile not found")
+        
+    return RiderProfileRead.model_validate(profile)
+
+
+@router.get("/users/{user_id}", response_model=UserRead)
+async def get_user_details(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    """Fetch full details for a specific user (Customer, Rider, or Admin)."""
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return UserRead.model_validate(user)

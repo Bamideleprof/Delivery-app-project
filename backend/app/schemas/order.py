@@ -69,8 +69,9 @@ class MarkArrivedRequest(BaseModel):
 
 
 class QRConfirmRequest(BaseModel):
-    """Payload for POST /orders/{id}/verify-qr."""
-    qr_token: str = Field(..., min_length=10, max_length=200)
+    """Payload for POST /orders/{id}/confirm-delivery."""
+    # ✅ Updated to match the 6-digit PIN from the frontend
+    token: str = Field(..., min_length=6, max_length=6)
 
 
 class OrderCancelRequest(BaseModel):
@@ -92,7 +93,7 @@ class RateOrderRequest(BaseModel):
 # ---------- Responses ----------
 
 class OrderRead(BaseModel):
-    """Full order view. Never includes the QR token."""
+    """Full order view."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -156,8 +157,12 @@ class OrderRead(BaseModel):
 
 
 class OrderReadWithQR(OrderRead):
-    """OrderRead plus the delivery QR token."""
-    delivery_qr_token: str | None
+    """
+    OrderRead plus any extra fields required by the UI.
+    The QR token is no longer included here for security; it is 
+    generated separately via the /delivery-qr endpoint.
+    """
+    pass # ✅ Fixed: Removed the missing delivery_qr_token field
 
 
 class OrderAvailableRead(BaseModel):
